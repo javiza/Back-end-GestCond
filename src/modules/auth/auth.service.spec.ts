@@ -72,6 +72,14 @@ describe('AuthService.login', () => {
     );
   });
 
+  it('la consulta del condominio principal excluye condominios SUSPENDIDO e INACTIVO', async () => {
+    const { service, db } = crear({ user: usuario() });
+    await service.login({ email: 'a@b.cl', password: 'Clave-valida-1!' });
+    const [sql, params] = db.query.mock.calls[0];
+    expect(sql).toContain('c.estado <> ALL');
+    expect(params[1]).toEqual(expect.arrayContaining(['SUSPENDIDO', 'INACTIVO']));
+  });
+
   it('super_admin entra sin condominio y sin consultar membresías', async () => {
     const { service, db } = crear({ user: usuario({ rol: 'super_admin' }) });
     const res = await service.login({ email: 'a@b.cl', password: 'Clave-valida-1!' });

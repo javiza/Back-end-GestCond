@@ -14,6 +14,7 @@ import { UsuariosService } from '../usuarios/usuarios.service';
 import { LoginDto } from './dto/login.dto';
 import { RolUsuario, Usuario } from '../usuarios/usuarios.entity';
 import { Guardia } from '../guardias/guardia.entity';
+import { ESTADOS_CONDOMINIO_BLOQUEADOS } from '../../common/tenant/membresia';
 
 // Hash descartable (mismo costo que los reales, 10) para comparar cuando el correo no existe o el
 // usuario está inactivo: así la respuesta tarda lo mismo y no revela qué correos están registrados.
@@ -66,10 +67,12 @@ export class AuthService {
       // Condominio principal (el super_admin no tiene membresía: queda en null a propósito).
       if (user.rol !== RolUsuario.SUPER_ADMIN) {
         const rows = await this.dataSource?.query(
-          `SELECT condominio_id FROM usuario_condominio
-            WHERE usuario_id = $1 AND activo = TRUE
-            ORDER BY es_principal DESC, id ASC LIMIT 1`,
-          [user.id],
+          `SELECT uc.condominio_id FROM usuario_condominio uc
+             JOIN condominios c ON c.id = uc.condominio_id
+            WHERE uc.usuario_id = $1 AND uc.activo = TRUE
+              AND c.estado <> ALL($2::text[])
+            ORDER BY uc.es_principal DESC, uc.id ASC LIMIT 1`,
+          [user.id, ESTADOS_CONDOMINIO_BLOQUEADOS],
         );
         condominioId = rows?.[0]?.condominio_id ?? null;
       }
@@ -79,7 +82,7 @@ export class AuthService {
     }
 
     if (user.rol !== RolUsuario.SUPER_ADMIN && condominioId === null) {
-      throw new ForbiddenException('Tu usuario no tiene un condominio activo asignado');
+      throw new ForbiddenException('Tu usuario no tiene un condominio habilitado asignado');
     }
 
     const payload = {

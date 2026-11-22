@@ -7,6 +7,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy } from './jwt.strategy';
+import { SesionValidator } from './sesion-validator.service';
 import { UsuariosModule } from '../usuarios/usuarios.module';
 import { requireJwtSecret } from './jwt-secret';
 import { RegistroCondominioService } from './registro-condominio.service';
@@ -35,7 +36,7 @@ import { RegistroCondominioService } from './registro-condominio.service';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, RegistroCondominioService],
-  exports: [AuthService, JwtModule], // Exportado para uso en otros módulos (e.g. RolesGuard)
+  providers: [AuthService, JwtStrategy, SesionValidator, RegistroCondominioService],
+  exports: [AuthService, JwtModule, SesionValidator], // Exportado para uso en otros módulos (e.g. RolesGuard)
 })
 export class AuthModule {}
