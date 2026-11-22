@@ -1,3 +1,4 @@
+import './common/timezone';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -10,18 +11,6 @@ import { runPendingMigrations } from './database/run-migrations';
 async function bootstrap() {
   // Migraciones automáticas (candado + fallo = no arrancar). Ver src/database/run-migrations.ts
   await runPendingMigrations();
-
-  // === Zona horaria Chile ===
-  process.env.TZ = 'America/Santiago';
-
-  // === Manejo global de errores fuera del control de Nest ===
-  process.on('unhandledRejection', (reason) => {
-    console.error(' Unhandled Promise Rejection:', reason);
-  });
-
-  process.on('uncaughtException', (error) => {
-    console.error(' Uncaught Exception:', error);
-  });
 
   const app = await NestFactory.create(AppModule);
 
@@ -39,7 +28,11 @@ async function bootstrap() {
   app.use(helmet());
 
   // === Validación global de DTO (class-validator) ===
-  app.useGlobalPipes(new ValidationPipe({ transform: true }));
+  app.useGlobalPipes(new ValidationPipe({
+      transform: true,
+      whitelist: true, // descarta propiedades que no están en el DTO
+      forbidNonWhitelisted: true, // y responde 400 si llegan
+    }));
 
   app.enableCors({
     origin: origins,
@@ -61,9 +54,11 @@ async function bootstrap() {
     .addBearerAuth()
     .build();
 
-  // Swagger solo fuera de producción (o si se habilita explícitamente)
+  // Swagger es opt-in: solo con NODE_ENV=development/test o SWAGGER_ENABLED=true. Si NODE_ENV falta
+  // o está mal escrito en el servidor, queda apagado (antes quedaba expuesto).
   const swaggerEnabled =
-    process.env.NODE_ENV !== 'production' || process.env.SWAGGER_ENABLED === 'true';
+    ['development', 'test'].includes(process.env.NODE_ENV ?? '') ||
+    process.env.SWAGGER_ENABLED === 'true';
   if (swaggerEnabled) {
     const document = SwaggerModule.createDocument(app, config);
     SwaggerModule.setup('api', app, document);

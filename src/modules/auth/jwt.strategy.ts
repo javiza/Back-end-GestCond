@@ -6,14 +6,17 @@ import { DataSource } from 'typeorm';
 import { UsuariosService } from '../usuarios/usuarios.service';
 import { esMiembroActivo } from '../../common/tenant/membresia';
 import { requireJwtSecret } from './jwt-secret';
+import { RolUsuario } from '../usuarios/usuarios.entity';
 
 export interface JwtPayload {
   sub: number;
   email: string;
-  rol: 'administrador' | 'guardia' | 'locatario';
+  rol: 'administrador' | 'guardia' | 'locatario' | 'super_admin';
   nombre: string;
   id_guardia?: number | null;
   condominio_id?: number | null;
+  /** Versión de sesión: se compara con usuarios.token_version. */
+  tv?: number;
 }
 
 @Injectable()
@@ -37,7 +40,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Token inválido o incompleto');
     }
 
-    const rolesPermitidos = ['administrador', 'guardia', 'locatario'];
+    const rolesPermitidos: string[] = Object.values(RolUsuario);
     if (!rolesPermitidos.includes(payload.rol)) {
       throw new UnauthorizedException('Rol no autorizado en el token');
     }
@@ -48,10 +51,20 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Sesión inválida o usuario desactivado');
     }
 
+    // token_version: se incrementa al desactivar al usuario o cambiar su contraseña/rol. Un token
+    // emitido antes (o sin versión) deja de valer de inmediato.
+    if (typeof payload.tv !== 'number' || payload.tv !== usuario.token_version) {
+      throw new UnauthorizedException('Sesión revocada, inicia sesión nuevamente');
+    }
+
     // El condominio y el guardia del token NO se aceptan a ciegas: se revalidan contra la BD en cada
     // petición. Así, quitarle la membresía a un usuario (o dar de baja a un guardia) corta su acceso
     // de inmediato en vez de esperar a que venza el token, y un token no sirve para otro condominio.
-    const condominioId = payload.condominio_id ?? null;
+    const esSuperAdmin = usuario.rol === RolUsuario.SUPER_ADMIN;
+    const condominioId = esSuperAdmin ? null : (payload.condominio_id ?? null);
+    if (!esSuperAdmin && condominioId === null) {
+      throw new UnauthorizedException('Token sin condominio');
+    }
     if (condominioId !== null) {
       const miembro = await esMiembroActivo(this.dataSource, payload.sub, Number(condominioId));
       if (!miembro) {
@@ -59,7 +72,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       }
     }
 
-    const idGuardia = payload.id_guardia ?? null;
+    const idGuardia = esSuperAdmin ? null : (payload.id_guardia ?? null);
     if (idGuardia !== null) {
       const guardia = await this.dataSource.query(
         `SELECT 1 FROM guardias

@@ -1,5 +1,7 @@
 import {
+  ForbiddenException,
   Injectable,
+  Logger,
   Optional,
   UnauthorizedException,
   InternalServerErrorException,
@@ -10,11 +12,17 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { UsuariosService } from '../usuarios/usuarios.service';
 import { LoginDto } from './dto/login.dto';
-import { Usuario } from '../usuarios/usuarios.entity';
+import { RolUsuario, Usuario } from '../usuarios/usuarios.entity';
 import { Guardia } from '../guardias/guardia.entity';
+
+// Hash descartable (mismo costo que los reales, 10) para comparar cuando el correo no existe o el
+// usuario está inactivo: así la respuesta tarda lo mismo y no revela qué correos están registrados.
+const HASH_SENUELO = bcrypt.hashSync('contraseña-senuelo-no-valida', 10);
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly usuariosService: UsuariosService,
     private readonly jwtService: JwtService,
@@ -25,16 +33,10 @@ export class AuthService {
     try {
       const user = await this.usuariosService.findByEmail(email);
 
-      if (!user) {
-        throw new UnauthorizedException('Credenciales inválidas');
-      }
+      // Siempre se ejecuta un bcrypt.compare, exista o no el usuario.
+      const passwordValid = await bcrypt.compare(password, user?.password ?? HASH_SENUELO);
 
-      if (!user.activo) {
-        throw new UnauthorizedException('Credenciales inválidas');
-      }
-
-      const passwordValid = await bcrypt.compare(password, user.password);
-      if (!passwordValid) {
+      if (!user || !user.activo || !passwordValid) {
         throw new UnauthorizedException('Credenciales inválidas');
       }
 
@@ -50,29 +52,34 @@ export class AuthService {
 
     let idGuardia: number | null = null;
     let nombreGuardia: string | null = null;
+    let condominioId: number | null = null;
 
+    // Estas consultas ya no se tragan los errores: si fallan, el login falla (500) en vez de emitir
+    // un token sin condominio o sin guardia que luego se comporta de forma confusa.
     try {
       const guardia = await this.usuariosService.findGuardiaByUsuarioId(user.id);
       if (guardia) {
         idGuardia = guardia.id;
         nombreGuardia = guardia.nombre;
       }
-    } catch {
-      idGuardia = null;
+
+      // Condominio principal (el super_admin no tiene membresía: queda en null a propósito).
+      if (user.rol !== RolUsuario.SUPER_ADMIN) {
+        const rows = await this.dataSource?.query(
+          `SELECT condominio_id FROM usuario_condominio
+            WHERE usuario_id = $1 AND activo = TRUE
+            ORDER BY es_principal DESC, id ASC LIMIT 1`,
+          [user.id],
+        );
+        condominioId = rows?.[0]?.condominio_id ?? null;
+      }
+    } catch (error) {
+      this.logger.error(`Login: no se pudo resolver guardia/condominio del usuario ${user.id}`, (error as Error)?.stack);
+      throw new InternalServerErrorException('Error al iniciar sesión');
     }
 
-    // Condominio principal del usuario (null para super_admin o si no tiene membresía activa)
-    let condominioId: number | null = null;
-    try {
-      const rows = await this.dataSource?.query(
-        `SELECT condominio_id FROM usuario_condominio
-          WHERE usuario_id = $1 AND activo = TRUE
-          ORDER BY es_principal DESC, id ASC LIMIT 1`,
-        [user.id],
-      );
-      condominioId = rows?.[0]?.condominio_id ?? null;
-    } catch {
-      condominioId = null;
+    if (user.rol !== RolUsuario.SUPER_ADMIN && condominioId === null) {
+      throw new ForbiddenException('Tu usuario no tiene un condominio activo asignado');
     }
 
     const payload = {
@@ -82,6 +89,7 @@ export class AuthService {
       nombre: nombreGuardia || user.nombre,
       id_guardia: idGuardia,
       condominio_id: condominioId,
+      tv: user.token_version,
     };
 
     const accessToken = this.jwtService.sign(payload, {

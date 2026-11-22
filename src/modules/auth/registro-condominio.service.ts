@@ -103,6 +103,7 @@ export class RegistroCondominioService {
         nombre: user.nombre,
         id_guardia: null,
         condominio_id: cond.id,
+        tv: 0, // usuario recién creado: token_version parte en 0
       };
       const access_token = this.jwtService.sign(payload, {
         expiresIn: process.env.JWT_EXPIRES_IN || '12h',

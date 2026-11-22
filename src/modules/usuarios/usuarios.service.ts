@@ -137,7 +137,7 @@ export class UsuariosService {
   async findActivoById(id: number): Promise<Usuario | null> {
     return this.usuariosRepo.findOne({
       where: { id, activo: true },
-      select: ['id', 'rol', 'activo'],
+      select: ['id', 'rol', 'activo', 'token_version'],
     });
   }
 
@@ -153,6 +153,7 @@ export class UsuariosService {
         'password', // necesario para validación de login
         'rol',
         'activo',
+        'token_version',
       ],
     });
   }
@@ -184,13 +185,19 @@ export class UsuariosService {
     }
 
     const { password, ...resto } = dto;
+    const cambiaRol = !!dto.rol && dto.rol !== usuario.rol;
     Object.assign(usuario, resto);
     if (password) {
       usuario.password = await bcrypt.hash(password, 10);
     }
 
     try {
-      return this.sinPassword(await this.usuariosRepo.save(usuario));
+      const guardado = await this.usuariosRepo.save(usuario);
+      // Cambiar la clave o el rol cierra las sesiones abiertas de ese usuario.
+      if (password || cambiaRol) {
+        await this.usuariosRepo.increment({ id }, 'token_version', 1);
+      }
+      return this.sinPassword(guardado);
     } catch (error: any) {
       if (error.code === '23505') {
         throw new ConflictException({

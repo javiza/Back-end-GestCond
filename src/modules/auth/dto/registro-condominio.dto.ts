@@ -9,7 +9,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { IsRutChileno } from 'src/common/validators/rut.validator';
+import { IsRutChileno } from '../../../common/validators/rut.validator';
 
 const limpiarRut = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.replace(/[.\s]/g, '').toUpperCase() : value;

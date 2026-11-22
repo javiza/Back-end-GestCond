@@ -10,7 +10,16 @@ export enum RolUsuario {
   ADMINISTRADOR = 'administrador',
   GUARDIA = 'guardia',
   LOCATARIO = 'locatario',
+  /** Rol de plataforma: no pertenece a ningún condominio. Solo se crea con `npm run seed:superadmin`. */
+  SUPER_ADMIN = 'super_admin',
 }
+
+/** Roles que se pueden asignar desde la API. SUPER_ADMIN queda fuera a propósito. */
+export const ROLES_ASIGNABLES: RolUsuario[] = [
+  RolUsuario.ADMINISTRADOR,
+  RolUsuario.GUARDIA,
+  RolUsuario.LOCATARIO,
+];
 
 @Entity('usuarios')
 export class Usuario {
@@ -47,6 +56,10 @@ export class Usuario {
 
   @Column({ type: 'boolean', default: true })
   activo: boolean;
+
+  /** Se incrementa para revocar todos los JWT emitidos antes (baja, cambio de clave o de rol). */
+  @Column({ name: 'token_version', type: 'int', default: 0, select: false })
+  token_version: number;
 
   @CreateDateColumn({ name: 'fecha_creacion', type: 'timestamp' })
   fecha_creacion: Date;

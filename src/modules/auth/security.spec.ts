@@ -5,6 +5,7 @@ import { requireJwtSecret } from './jwt-secret';
 import { JwtStrategy } from './jwt.strategy';
 import { RolesGuard } from './roles.guard';
 import { LoginDto } from './dto/login.dto';
+import { CreateUsuarioDto } from '../usuarios/dto/create-usuario.dto';
 import { RegistrosGateway } from '../registros-ingreso/registros.gateway';
 
 const SECRET = 'x'.repeat(40);
@@ -18,23 +19,27 @@ describe('Endurecimiento de seguridad (Fase 0)', () => {
 
   describe('JwtStrategy revalida contra la BD', () => {
     const cfg: any = { get: () => SECRET };
-    const payload: any = { sub: 1, email: 'a@b.cl', rol: 'guardia', nombre: 'A' };
+    const payload: any = { sub: 1, email: 'a@b.cl', rol: 'guardia', nombre: 'A', tv: 0 };
 
     it('acepta usuario activo con el mismo rol', async () => {
-      const s = new JwtStrategy(cfg, { findActivoById: async () => ({ id: 1, rol: 'guardia' }) } as any, {} as any);
-      await expect(s.validate(payload)).resolves.toMatchObject({ id: 1, rol: 'guardia' });
+      const s = new JwtStrategy(
+        cfg,
+        { findActivoById: async () => ({ id: 1, rol: 'guardia', token_version: 0 }) } as any,
+        { query: async () => [{}] } as any,
+      );
+      await expect(s.validate({ ...payload, condominio_id: 2 })).resolves.toMatchObject({ id: 1, rol: 'guardia' });
     });
     it('rechaza usuario desactivado', async () => {
       const s = new JwtStrategy(cfg, { findActivoById: async () => null } as any, {} as any);
       await expect(s.validate(payload)).rejects.toBeInstanceOf(UnauthorizedException);
     });
     it('rechaza si el rol cambió desde que se emitió el token', async () => {
-      const s = new JwtStrategy(cfg, { findActivoById: async () => ({ id: 1, rol: 'locatario' }) } as any, {} as any);
+      const s = new JwtStrategy(cfg, { findActivoById: async () => ({ id: 1, rol: 'locatario', token_version: 0 }) } as any, {} as any);
       await expect(s.validate(payload)).rejects.toBeInstanceOf(UnauthorizedException);
     });
 
     describe('revalida condominio y guardia del token', () => {
-      const usuarios: any = { findActivoById: async () => ({ id: 1, rol: 'guardia' }) };
+      const usuarios: any = { findActivoById: async () => ({ id: 1, rol: 'guardia', token_version: 0 }) };
       const bd = (filas: Record<string, any[]>): any => ({
         query: jest.fn(async (sql: string) => (sql.includes('usuario_condominio') ? filas.membresia : filas.guardia)),
       });
@@ -52,12 +57,70 @@ describe('Endurecimiento de seguridad (Fase 0)', () => {
         const s = new JwtStrategy(cfg, usuarios, bd({ membresia: [{}], guardia: [] }));
         await expect(s.validate(conTenant)).rejects.toBeInstanceOf(UnauthorizedException);
       });
-      it('sin condominio en el token no consulta membresía', async () => {
+      it('un usuario que no es super_admin no puede operar con un token sin condominio', async () => {
         const db = bd({ membresia: [], guardia: [] });
         const s = new JwtStrategy(cfg, usuarios, db);
-        await expect(s.validate(payload)).resolves.toMatchObject({ condominio_id: null, id_guardia: null });
+        await expect(s.validate(payload)).rejects.toBeInstanceOf(UnauthorizedException);
         expect(db.query).not.toHaveBeenCalled();
       });
+    });
+
+    describe('token_version', () => {
+      const usuarios = (tv: number | undefined): any => ({
+        findActivoById: async () => ({ id: 1, rol: 'guardia', token_version: tv }),
+      });
+      const conTenant: any = { ...payload, condominio_id: 2 };
+      const bd: any = { query: async () => [{}] };
+
+      it('rechaza un token emitido con una versión anterior', async () => {
+        const s = new JwtStrategy(cfg, usuarios(3), bd);
+        await expect(s.validate({ ...conTenant, tv: 2 })).rejects.toBeInstanceOf(UnauthorizedException);
+      });
+      it('rechaza un token sin versión (emitido antes de este cambio)', async () => {
+        const s = new JwtStrategy(cfg, usuarios(0), bd);
+        const { tv, ...sinTv } = conTenant;
+        await expect(s.validate(sinTv)).rejects.toBeInstanceOf(UnauthorizedException);
+      });
+      it('acepta un token con la versión vigente', async () => {
+        const s = new JwtStrategy(cfg, usuarios(3), bd);
+        await expect(s.validate({ ...conTenant, tv: 3 })).resolves.toMatchObject({ id: 1 });
+      });
+    });
+
+    describe('super_admin', () => {
+      const superAdmin: any = { sub: 9, email: 's@b.cl', rol: 'super_admin', nombre: 'S', tv: 1 };
+      const usuarios: any = { findActivoById: async () => ({ id: 9, rol: 'super_admin', token_version: 1 }) };
+
+      it('se acepta sin condominio y sin consultar membresía', async () => {
+        const db: any = { query: jest.fn() };
+        const s = new JwtStrategy(cfg, usuarios, db);
+        await expect(s.validate(superAdmin)).resolves.toMatchObject({ rol: 'super_admin', condominio_id: null });
+        expect(db.query).not.toHaveBeenCalled();
+      });
+      it('ignora un condominio_id forzado en el token', async () => {
+        const db: any = { query: jest.fn() };
+        const s = new JwtStrategy(cfg, usuarios, db);
+        await expect(s.validate({ ...superAdmin, condominio_id: 4 })).resolves.toMatchObject({ condominio_id: null });
+      });
+    });
+  });
+
+  describe('ValidationPipe estricto', () => {
+    const pipe = new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true });
+
+    it('rechaza propiedades que no están en el DTO', async () => {
+      await expect(
+        pipe.transform({ email: 'a@b.cl', password: 'x', rol: 'super_admin' }, { type: 'body', metatype: LoginDto }),
+      ).rejects.toBeDefined();
+    });
+    it('super_admin no se puede asignar al crear un usuario', async () => {
+      const base = { nombre: 'A', rut: '11111111-1', email: 'a@b.cl', password: 'Abcdef1!' };
+      await expect(
+        pipe.transform({ ...base, rol: 'super_admin' }, { type: 'body', metatype: CreateUsuarioDto }),
+      ).rejects.toBeDefined();
+      await expect(
+        pipe.transform({ ...base, rol: 'guardia' }, { type: 'body', metatype: CreateUsuarioDto }),
+      ).resolves.toBeDefined();
     });
   });
 

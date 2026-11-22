@@ -3,13 +3,12 @@ import {
   IsNotEmpty,
   IsString,
   MinLength,
-  IsIn,
   Matches,
-  IsEnum,
+  IsIn,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsRutChileno } from 'src/common/validators/rut.validator';
-import { RolUsuario } from '../usuarios.entity';
+import { IsRutChileno } from '../../../common/validators/rut.validator';
+import { RolUsuario, ROLES_ASIGNABLES } from '../usuarios.entity';
 export class CreateUsuarioDto {
   @ApiProperty({ example: 'Juan Pérez', description: 'Nombre completo del usuario' })
   @IsNotEmpty()
@@ -33,8 +32,10 @@ export class CreateUsuarioDto {
   })
   password: string;
 
-  @ApiProperty({ example: 'administrador', enum: RolUsuario })
-@IsEnum(RolUsuario, { message: 'El rol debe ser administrador o usuario' })
-rol: RolUsuario;
+  @ApiProperty({ example: 'administrador', enum: ROLES_ASIGNABLES })
+  @IsIn(ROLES_ASIGNABLES, {
+    message: 'El rol debe ser administrador, guardia o locatario',
+  })
+  rol: RolUsuario;
 }
 

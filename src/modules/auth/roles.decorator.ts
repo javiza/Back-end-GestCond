@@ -1,5 +1,5 @@
 import { SetMetadata } from '@nestjs/common';
-import { RolUsuario } from 'src/modules/usuarios/usuarios.entity';
+import { RolUsuario } from '../usuarios/usuarios.entity';
 
 
 //  Decorador personalizado para restringir acceso según roles.
