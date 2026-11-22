@@ -1,9 +1,11 @@
 import {
-  Injectable,
-  NotFoundException,
-  ConflictException,
-  InternalServerErrorException,
   BadRequestException,
+  ConflictException,
+  HttpException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -12,9 +14,12 @@ import { CreateGuardiaDto } from './dto/create-guardia.dto';
 import { UpdateGuardiaDto } from './dto/update-guardia.dto';
 import { EmpresaContratista } from '../empresas-contratistas/empresa-contratista.entity';
 import { Usuario } from '../usuarios/usuarios.entity';
+import { esMiembroActivo } from '../../common/tenant/membresia';
 
 @Injectable()
 export class GuardiasService {
+  private readonly logger = new Logger(GuardiasService.name);
+
   constructor(
     @InjectRepository(Guardia)
     private readonly guardiasRepo: Repository<Guardia>,
@@ -35,130 +40,107 @@ export class GuardiasService {
    */
   private normalizeRutForDb(rut: string): string {
     if (!rut) throw new BadRequestException('RUT vacío.');
-    let clean = rut.replace(/\./g, '').toUpperCase().trim();
-
-    // si viene con guion, lo dejamos
+    const clean = rut.replace(/\./g, '').toUpperCase().trim();
     if (clean.includes('-')) return clean;
-
-    // si viene sin guion, lo insertamos antes del último carácter (DV)
     if (clean.length < 2) {
       throw new BadRequestException('RUT demasiado corto.');
     }
-    const dv = clean.slice(-1);
-    const cuerpo = clean.slice(0, -1);
-    return `${cuerpo}-${dv}`;
+    return `${clean.slice(0, -1)}-${clean.slice(-1)}`;
   }
 
-  async create(dto: CreateGuardiaDto): Promise<Guardia> {
+  /** La empresa debe ser del mismo condominio. */
+  private async empresaDelCondominio(id: number, condominioId: number): Promise<EmpresaContratista> {
+    const empresa = await this.empresasRepo.findOne({ where: { id, condominio_id: condominioId } });
+    if (!empresa) {
+      throw new NotFoundException(`La empresa contratista con ID ${id} no existe.`);
+    }
+    return empresa;
+  }
+
+  /** El usuario debe existir y tener membresía activa en el condominio (usuarios no lleva condominio_id). */
+  private async usuarioDelCondominio(id: number, condominioId: number): Promise<Usuario> {
+    const usuario = await this.usuariosRepo.findOne({ where: { id } });
+    if (!usuario || !(await esMiembroActivo(this.guardiasRepo, id, condominioId))) {
+      throw new NotFoundException(`El usuario con ID ${id} no existe.`);
+    }
+    return usuario;
+  }
+
+  private traducirErrorBd(error: any, accion: string): never {
+    if (error instanceof HttpException) throw error;
+    if (error?.code === '23505') {
+      throw new ConflictException('RUT o correo ya existen.');
+    }
+    if (error?.code === '23514') {
+      throw new BadRequestException('El RUT no cumple el formato requerido (ej: 12345678-9).');
+    }
+    // El trigger de integridad multi-tenant rechaza vínculos entre condominios distintos
+    if (error?.code === 'P0001' || error?.code === '23503') {
+      throw new BadRequestException('Alguna de las relaciones indicadas no pertenece a tu condominio.');
+    }
+    this.logger.error(`Error al ${accion} guardia: ${error?.message}`, error?.stack);
+    throw new InternalServerErrorException(`Error al ${accion} el guardia.`);
+  }
+
+  async create(dto: CreateGuardiaDto, condominioId: number): Promise<Guardia> {
     try {
       const rutNormalizado = this.normalizeRutForDb(dto.rut);
 
-      // Duplicado por RUT o email (email es opcional)
+      // Duplicado por RUT o email, solo dentro del condominio (el mismo RUT puede existir en otro)
       const existente = await this.guardiasRepo.findOne({
-        where: [{ rut: rutNormalizado }, ...(dto.email ? [{ email: dto.email }] : [])],
+        where: [
+          { rut: rutNormalizado, condominio_id: condominioId },
+          ...(dto.email ? [{ email: dto.email, condominio_id: condominioId }] : []),
+        ],
       });
       if (existente) {
         throw new ConflictException('Ya existe un guardia con este RUT o correo.');
       }
 
-      // Relaciones opcionales: validar existencia si mandan IDs
-      let empresa: EmpresaContratista | null = null;
-      let usuario: Usuario | null = null;
-
-      if (dto.id_empresa_contratista !== undefined) {
-        if (dto.id_empresa_contratista === null as any) {
-          empresa = null;
-        } else {
-          const found = await this.empresasRepo.findOne({
-            where: { id: dto.id_empresa_contratista },
-          });
-          if (!found) {
-            throw new NotFoundException(
-              `La empresa contratista con ID ${dto.id_empresa_contratista} no existe.`,
-            );
-          }
-          empresa = found;
-        }
-      }
-
-      if (dto.id_usuario !== undefined) {
-        if (dto.id_usuario === null as any) {
-          usuario = null;
-        } else {
-          const found = await this.usuariosRepo.findOne({
-            where: { id: dto.id_usuario },
-          });
-          if (!found) {
-            throw new NotFoundException(`El usuario con ID ${dto.id_usuario} no existe.`);
-          }
-          usuario = found;
-        }
-      }
+      const empresa = dto.id_empresa_contratista
+        ? await this.empresaDelCondominio(dto.id_empresa_contratista, condominioId)
+        : null;
+      const usuario = dto.id_usuario
+        ? await this.usuarioDelCondominio(dto.id_usuario, condominioId)
+        : null;
 
       const nuevo = this.guardiasRepo.create({
         nombre: dto.nombre.trim(),
         rut: rutNormalizado,
         telefono: dto.telefono?.trim() ?? null,
         email: dto.email?.trim() ?? null,
-        usuario,                // puede ser Usuario o null
-        empresaContratista: empresa, // puede ser EmpresaContratista o null
+        condominio_id: condominioId,
+        usuario,
+        empresaContratista: empresa,
       });
 
       const guardado = await this.guardiasRepo.save(nuevo);
-
-      const completo = await this.guardiasRepo.findOne({
-        where: { id: guardado.id },
-        relations: ['usuario', 'empresaContratista'],
-      });
-
-      if (!completo) {
-        throw new InternalServerErrorException('No se pudo cargar el guardia creado.');
-      }
-
-      return completo;
+      return await this.findOne(guardado.id, condominioId);
     } catch (error: any) {
-      if (error.code === '23505') {
-        throw new ConflictException('RUT o correo ya existen.');
-      }
-      if (error.code === '23514') {
-        // Viola el CHECK del RUT -> normalmente por guion faltante o formato
-        throw new BadRequestException(
-          'El RUT no cumple el formato requerido (ej: 12345678-9).',
-        );
-      }
-      console.error('Error al crear guardia:', error);
-      throw new InternalServerErrorException('Error al crear el guardia.');
+      return this.traducirErrorBd(error, 'crear');
     }
   }
 
-  // async findAll(): Promise<Guardia[]> {
-  //   return this.guardiasRepo.find({
-  //     relations: ['usuario', 'empresaContratista'],
-  //     order: { id: 'ASC' },
-  //   });
-  // }
- async findAll(): Promise<Guardia[]> {
-  return this.guardiasRepo.find({
-    select: {
-      id: true,
-      nombre: true,
-      rut: true,
-      telefono: true,
-      email: true,
-      activo: true,
-      fecha_creacion: true,
-    },
-    relations: ['usuario', 'empresaContratista'],
-    where: { activo: true },
-    order: { nombre: 'ASC' },
-  });
-}
+  async findAll(condominioId: number): Promise<Guardia[]> {
+    return this.guardiasRepo.find({
+      select: {
+        id: true,
+        nombre: true,
+        rut: true,
+        telefono: true,
+        email: true,
+        activo: true,
+        fecha_creacion: true,
+      },
+      relations: ['usuario', 'empresaContratista'],
+      where: { activo: true, condominio_id: condominioId },
+      order: { nombre: 'ASC' },
+    });
+  }
 
-
-
-  async findOne(id: number): Promise<Guardia> {
+  async findOne(id: number, condominioId: number): Promise<Guardia> {
     const guardia = await this.guardiasRepo.findOne({
-      where: { id },
+      where: { id, condominio_id: condominioId },
       relations: ['usuario', 'empresaContratista'],
     });
     if (!guardia) {
@@ -167,67 +149,37 @@ export class GuardiasService {
     return guardia;
   }
 
-  async update(id: number, dto: UpdateGuardiaDto): Promise<Guardia> {
-    const guardia = await this.findOne(id);
+  async update(id: number, dto: UpdateGuardiaDto, condominioId: number): Promise<Guardia> {
+    const guardia = await this.findOne(id, condominioId);
 
-    // Datos básicos
     if (dto.nombre !== undefined) guardia.nombre = dto.nombre.trim();
     if (dto.rut !== undefined) guardia.rut = this.normalizeRutForDb(dto.rut);
     if (dto.telefono !== undefined) guardia.telefono = dto.telefono?.trim() ?? null;
     if (dto.email !== undefined) guardia.email = dto.email?.trim() ?? null;
     if (dto.activo !== undefined) guardia.activo = dto.activo;
 
-    // Empresa (nullable en BD → usar null para limpiar)
+    // Empresa y usuario son nullable en BD: null limpia la relación
     if (dto.id_empresa_contratista !== undefined) {
-      if (dto.id_empresa_contratista === null as any) {
-        guardia.empresaContratista = null;
-      } else {
-        const empresa = await this.empresasRepo.findOne({
-          where: { id: dto.id_empresa_contratista },
-        });
-        if (!empresa) {
-          throw new NotFoundException(
-            `La empresa contratista con ID ${dto.id_empresa_contratista} no existe.`,
-          );
-        }
-        guardia.empresaContratista = empresa;
-      }
+      guardia.empresaContratista = dto.id_empresa_contratista
+        ? await this.empresaDelCondominio(dto.id_empresa_contratista, condominioId)
+        : null;
     }
-
-    // Usuario (nullable en BD → usar null para limpiar)
     if (dto.id_usuario !== undefined) {
-      if (dto.id_usuario === null as any) {
-        guardia.usuario = null;
-      } else {
-        const usuario = await this.usuariosRepo.findOne({
-          where: { id: dto.id_usuario },
-        });
-        if (!usuario) {
-          throw new NotFoundException(`El usuario con ID ${dto.id_usuario} no existe.`);
-        }
-        guardia.usuario = usuario;
-      }
+      guardia.usuario = dto.id_usuario
+        ? await this.usuarioDelCondominio(dto.id_usuario, condominioId)
+        : null;
     }
 
     try {
       await this.guardiasRepo.save(guardia);
-      return await this.findOne(id);
+      return await this.findOne(id, condominioId);
     } catch (error: any) {
-      if (error.code === '23505') {
-        throw new ConflictException('RUT o correo ya existen.');
-      }
-      if (error.code === '23514') {
-        throw new BadRequestException(
-          'El RUT no cumple el formato requerido (ej: 12345678-9).',
-        );
-      }
-      console.error('Error al actualizar guardia:', error);
-      throw new InternalServerErrorException('Error al actualizar el guardia.');
+      return this.traducirErrorBd(error, 'actualizar');
     }
   }
 
-  async remove(id: number): Promise<void> {
-    const guardia = await this.findOne(id);
+  async remove(id: number, condominioId: number): Promise<void> {
+    const guardia = await this.findOne(id, condominioId);
     guardia.activo = false;
     await this.guardiasRepo.save(guardia);
   }

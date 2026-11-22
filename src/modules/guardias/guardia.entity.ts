@@ -26,9 +26,8 @@ export class Guardia {
   @Column({
     type: 'varchar',
     length: 12,
-    unique: true,
     nullable: false,
-    comment: 'RUT chileno validado con expresión regular en DTO',
+    comment: 'RUT chileno validado con expresión regular en DTO. Único por condominio.',
   })
   rut: string;
 
@@ -56,6 +55,9 @@ export class Guardia {
   })
   @CreateDateColumn({ name: 'fecha_creacion', type: 'timestamp' })
   fecha_creacion: Date;
+
+  @Column({ name: 'condominio_id', type: 'int' })
+  condominio_id!: number;
 
   // FK opcional a usuarios (columna id_usuario NULLABLE en BD)
   @ApiPropertyOptional({ type: () => Usuario })

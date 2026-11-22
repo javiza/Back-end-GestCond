@@ -1,18 +1,9 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { RegistroIngresosAdminService } from './registro-ingresos-admin.service';
 
 describe('RegistroIngresosAdminService', () => {
-  let service: RegistroIngresosAdminService;
-
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [RegistroIngresosAdminService],
-    }).compile();
-
-    service = module.get<RegistroIngresosAdminService>(RegistroIngresosAdminService);
-  });
-
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+  it('listarTodasVisitas solo consulta el condominio del administrador', async () => {
+    const repo: any = { find: jest.fn().mockResolvedValue([]) };
+    await new RegistroIngresosAdminService(repo).listarTodasVisitas(9);
+    expect(repo.find.mock.calls[0][0].where).toEqual({ condominio_id: 9 });
   });
 });

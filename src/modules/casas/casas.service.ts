@@ -12,42 +12,44 @@ export class CasasService {
     private readonly repo: Repository<Casa>,
   ) {}
 
-  // Listar todas las casas (ordenadas por número)
-  findAll() {
+  // Listar las casas del condominio (ordenadas por número)
+  findAll(condominioId: number) {
     return this.repo.find({
-      relations: ['residentes', 'vehiculos'], // 👈 útil para mostrar datos completos
+      where: { condominio_id: condominioId },
+      relations: ['residentes', 'vehiculos'],
       order: { numero: 'ASC' },
     });
   }
 
-  // Buscar una casa por ID
-  async findOne(id: number) {
+  // Buscar una casa por ID dentro del condominio
+  async findOne(id: number, condominioId: number) {
     const casa = await this.repo.findOne({
-      where: { id },
+      where: { id, condominio_id: condominioId },
       relations: ['residentes', 'vehiculos'],
     });
     if (!casa) throw new NotFoundException(`La casa con ID ${id} no existe`);
     return casa;
   }
 
-  // Crear nueva casa
-  async create(dto: CreateCasaDto) {
-    const existe = await this.repo.findOne({ where: { numero: dto.numero } });
+  async create(dto: CreateCasaDto, condominioId: number) {
+    const existe = await this.repo.findOne({
+      where: { numero: dto.numero, condominio_id: condominioId },
+    });
     if (existe) {
       throw new BadRequestException(`Ya existe una casa con número ${dto.numero}`);
     }
 
-    const nueva = this.repo.create(dto);
+    const nueva = this.repo.create({ ...dto, condominio_id: condominioId });
     return await this.repo.save(nueva);
   }
 
-  // Actualizar datos de una casa existente
-  async update(id: number, dto: UpdateCasaDto) {
-    const casa = await this.findOne(id);
+  async update(id: number, dto: UpdateCasaDto, condominioId: number) {
+    const casa = await this.findOne(id, condominioId);
 
-    // Evitar duplicar número de casa
     if (dto.numero && dto.numero !== casa.numero) {
-      const repetida = await this.repo.findOne({ where: { numero: dto.numero } });
+      const repetida = await this.repo.findOne({
+        where: { numero: dto.numero, condominio_id: condominioId },
+      });
       if (repetida) {
         throw new BadRequestException(`El número ${dto.numero} ya está asignado a otra casa`);
       }
@@ -57,9 +59,8 @@ export class CasasService {
     return await this.repo.save(casa);
   }
 
-  // Eliminar casa (con verificación previa)
-  async remove(id: number) {
-    const casa = await this.findOne(id);
+  async remove(id: number, condominioId: number) {
+    const casa = await this.findOne(id, condominioId);
     return await this.repo.remove(casa);
   }
 }

@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException, InternalServerErrorException, BadRequestException, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, InternalServerErrorException, BadRequestException, HttpException, OnModuleInit } from '@nestjs/common';
+import { ClientKafka } from '@nestjs/microservices';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import { RegistroIngreso } from './registro-ingreso.entity';
@@ -7,9 +8,13 @@ import { UpdateRegistroIngresoDto } from './dto/update-registro-ingreso.dto';
 import { Guardia } from '../guardias/guardia.entity';
 import { Turno } from '../turnos/turno.entity';
 import { RegistrosGateway } from './registros.gateway';
+import { KAFKA_SERVICE } from '../../kafka/kafka.module';
+import { Topics } from '../../kafka/topics';
 
 @Injectable()
 export class RegistrosIngresosService implements OnModuleInit {
+  private readonly logger = new Logger(RegistrosIngresosService.name);
+
   constructor(
     @InjectRepository(RegistroIngreso)
     private readonly repo: Repository<RegistroIngreso>,
@@ -21,11 +26,41 @@ export class RegistrosIngresosService implements OnModuleInit {
     private readonly turnosRepo: Repository<Turno>,
 
     private readonly gateway: RegistrosGateway, 
+
+    @Inject(KAFKA_SERVICE)
+    private readonly kafka: ClientKafka,
   ) {}
+
+  // Publica el ingreso para que Spark lo agregue en tiempo real.
+  // Sin datos personales (nombre/RUT): el análisis solo necesita tipo de visita y hora.
+  // Si Kafka falla, el registro ya está guardado: solo se deja una advertencia en el log.
+  private publicarIngreso(r: RegistroIngreso) {
+    try {
+      this.kafka
+        .emit(Topics.INGRESO_REGISTRADO, {
+          id: r.id,
+          tipo_visita: r.tipoVisita,
+          autorizado_por: r.autorizadoPor,
+          lugar_destino: r.lugarDestino,
+          patente: r.patente ?? null,
+          tipo_vehiculo: r.tipoVehiculo ?? null,
+          id_guardia: r.guardia?.id ?? null,
+          id_autorizacion_qr: r.autorizacionQR?.id ?? null,
+          fecha_hora_ingreso: new Date(r.fechaHoraIngreso).toISOString(),
+        })
+        .subscribe({
+          error: (e) => this.logger.warn(`No se pudo publicar INGRESO_REGISTRADO (id=${r.id}): ${e?.message}`),
+        });
+    } catch (e: any) {
+      this.logger.warn(`No se pudo publicar INGRESO_REGISTRADO (id=${r.id}): ${e?.message}`);
+    }
+  }
 
   onModuleInit() {
     setInterval(() => {
-      this.verificarDeliveriesPendientes();
+      this.verificarDeliveriesPendientes().catch((e) =>
+        this.logger.error(`Error verificando deliveries pendientes: ${e?.message}`),
+      );
     }, 60000);
   }
 
@@ -44,9 +79,10 @@ export class RegistrosIngresosService implements OnModuleInit {
     }
   }
 
-  async findAll(): Promise<RegistroIngreso[]> {
+  async findAll(condominioId: number): Promise<RegistroIngreso[]> {
     try {
       return await this.repo.find({
+        where: { condominio_id: condominioId },
         relations: ['autorizacionQR', 'guardia'],
         order: { fechaHoraIngreso: 'DESC' },
       });
@@ -55,9 +91,9 @@ export class RegistrosIngresosService implements OnModuleInit {
     }
   }
 
-  async findOne(id: number): Promise<RegistroIngreso> {
+  async findOne(id: number, condominioId: number): Promise<RegistroIngreso> {
     const registro = await this.repo.findOne({
-      where: { id },
+      where: { id, condominio_id: condominioId },
       relations: ['autorizacionQR', 'guardia'],
     });
 
@@ -65,10 +101,14 @@ export class RegistrosIngresosService implements OnModuleInit {
     return registro;
   }
 
-  async create(dto: CreateRegistroIngresoDto): Promise<RegistroIngreso> {
+  async create(dto: CreateRegistroIngresoDto, idGuardia: number | null, condominioId: number): Promise<RegistroIngreso> {
+    if (!idGuardia) {
+      throw new BadRequestException('El usuario autenticado no está asociado a un guardia.');
+    }
     try {
       const turnoActivo = await this.turnosRepo.findOne({
-        where: { observacion_termino: IsNull() },
+        // Turno abierto del guardia autenticado (no el último de toda la BD).
+        where: { observacion_termino: IsNull(), id_guardia: idGuardia, condominio_id: condominioId },
         relations: ['guardia'],
         order: { fecha_hora_inicio: 'DESC' },
       });
@@ -100,6 +140,7 @@ export class RegistrosIngresosService implements OnModuleInit {
         fechaHoraIngreso: fechaChile,
         alertaDelivery: false,
         alertaLeida: false,
+        condominio_id: condominioId,
         guardia,
         autorizacionQR: dto.id_autorizacion_qr ? ({ id: dto.id_autorizacion_qr } as any) : null,
       });
@@ -114,26 +155,32 @@ export class RegistrosIngresosService implements OnModuleInit {
       if (!registro) throw new NotFoundException('No se pudo recuperar el registro recién creado');
 
       this.gateway.emitirNuevoRegistro(registro);
+      this.publicarIngreso(registro);
 
       return registro;
 
     } catch (error: any) {
-  console.error(error);
-
-  throw new InternalServerErrorException(
-    error?.message || 'Error interno del servidor'
-  );
-}
+      // Los errores HTTP esperados (400, 404...) se devuelven tal cual; antes todo se convertía en 500.
+      if (error instanceof HttpException) throw error;
+      this.logger.error(error?.message, error?.stack);
+      throw new InternalServerErrorException('Error interno del servidor');
+    }
   }
 
-  async update(id: number, dto: UpdateRegistroIngresoDto): Promise<RegistroIngreso> {
-    const registro = await this.findOne(id);
-    Object.assign(registro, dto);
+  async update(id: number, dto: UpdateRegistroIngresoDto, condominioId: number): Promise<RegistroIngreso> {
+    const registro = await this.findOne(id, condominioId);
+    // Solo campos editables: no se permite mover un registro de condominio ni cambiar su guardia.
+    if (dto.nombre !== undefined) registro.nombre = dto.nombre?.trim() || null;
+    if (dto.patente !== undefined) registro.patente = dto.patente?.trim() || null;
+    if (dto.tipo_vehiculo !== undefined) registro.tipoVehiculo = dto.tipo_vehiculo?.trim() || null;
+    if (dto.autorizado_por !== undefined) registro.autorizadoPor = dto.autorizado_por.trim();
+    if (dto.lugar_destino !== undefined) registro.lugarDestino = dto.lugar_destino.trim();
+    if (dto.fecha_hora_salida !== undefined) registro.fechaHoraSalida = dto.fecha_hora_salida;
     return this.repo.save(registro);
   }
 
-  async registrarSalida(id: number): Promise<RegistroIngreso> {
-  const registro = await this.findOne(id);
+  async registrarSalida(id: number, condominioId: number): Promise<RegistroIngreso> {
+  const registro = await this.findOne(id, condominioId);
 
   registro.fechaHoraSalida = new Date();
   const guardado = await this.repo.save(registro);
@@ -145,14 +192,15 @@ export class RegistrosIngresosService implements OnModuleInit {
 }
 
 
-  async remove(id: number): Promise<RegistroIngreso> {
-    const registro = await this.findOne(id);
+  async remove(id: number, condominioId: number): Promise<RegistroIngreso> {
+    const registro = await this.findOne(id, condominioId);
     return this.repo.remove(registro);
   }
 
-  async listarTodasVisitas(): Promise<RegistroIngreso[]> {
+  async listarTodasVisitas(condominioId: number): Promise<RegistroIngreso[]> {
     try {
       return await this.repo.find({
+        where: { condominio_id: condominioId },
         relations: ['guardia', 'autorizacionQR'],
         order: { fechaHoraIngreso: 'DESC' },
       });
@@ -161,15 +209,16 @@ export class RegistrosIngresosService implements OnModuleInit {
     }
   }
 
-  async marcarAlertaLeida(id: number) {
-    const registro = await this.findOne(id);
+  async marcarAlertaLeida(id: number, condominioId: number) {
+    const registro = await this.findOne(id, condominioId);
     registro.alertaLeida = true;
     return this.repo.save(registro);
   }
 
-  async obtenerDeliveriesLargos(): Promise<RegistroIngreso[]> {
+  async obtenerDeliveriesLargos(condominioId: number): Promise<RegistroIngreso[]> {
    return this.repo.find({
   where: {
+    condominio_id: condominioId,
     tipoVisita: 'delivery',
     alertaDelivery: true,
     alertaLeida: false,

@@ -26,6 +26,7 @@ import {
   ApiParam,
 } from '@nestjs/swagger';
 import { RolUsuario } from '../usuarios/usuarios.entity';
+import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 
 @ApiTags('Empresas Contratistas')
@@ -40,8 +41,8 @@ export class EmpresasContratistasController {
   @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({ summary: 'Listar todas las empresas contratistas' })
   @ApiResponse({ status: 200, description: 'Listado obtenido correctamente.' })
-  findAll() {
-    return this.service.findAll();
+  findAll(@CondominioId() cid: number) {
+    return this.service.findAll(cid);
   }
 
 
@@ -51,8 +52,8 @@ export class EmpresasContratistasController {
   @ApiParam({ name: 'id', type: Number, example: 1, description: 'ID de la empresa contratista' })
   @ApiResponse({ status: 200, description: 'Empresa encontrada.' })
   @ApiResponse({ status: 404, description: 'Empresa no encontrada.' })
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.service.findOne(id);
+  findOne(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
+    return this.service.findOne(id, cid);
   }
 
 
@@ -61,8 +62,8 @@ export class EmpresasContratistasController {
   @ApiOperation({ summary: 'Registrar una nueva empresa contratista' })
   @ApiResponse({ status: 201, description: 'Empresa contratista creada con éxito.' })
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() dto: CreateEmpresaContratistaDto) {
-    return this.service.create(dto);
+  create(@Body() dto: CreateEmpresaContratistaDto, @CondominioId() cid: number) {
+    return this.service.create(dto, cid);
   }
 
  
@@ -74,8 +75,9 @@ export class EmpresasContratistasController {
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateEmpresaContratistaDto,
+    @CondominioId() cid: number,
   ) {
-    return this.service.update(id, dto);
+    return this.service.update(id, dto, cid);
   }
 
   // PATCH /empresas-contratistas/:id/estado/:activa
@@ -88,8 +90,9 @@ export class EmpresasContratistasController {
   toggleActiva(
     @Param('id', ParseIntPipe) id: number,
     @Param('activa') activa: string,
+    @CondominioId() cid: number,
   ) {
-    return this.service.toggleActiva(id, activa === 'true');
+    return this.service.toggleActiva(id, activa === 'true', cid);
   }
 
 
@@ -100,7 +103,7 @@ export class EmpresasContratistasController {
   @ApiOperation({ summary: 'Eliminar una empresa contratista del sistema' })
   @ApiResponse({ status: 200, description: 'Empresa contratista eliminada.' })
   @ApiResponse({ status: 404, description: 'Empresa no encontrada.' })
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.service.remove(id);
+  remove(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
+    return this.service.remove(id, cid);
   }
 }

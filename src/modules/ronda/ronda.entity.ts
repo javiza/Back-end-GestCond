@@ -16,6 +16,9 @@ export class Ronda {
   @ApiProperty({ example: 1, description: 'Identificador único de la ronda' })
   id: number;
 
+  @Column({ name: 'condominio_id', type: 'int' })
+  condominio_id!: number;
+
   @Column({ name: 'observacion_ronda', type: 'text', nullable: false })
   @ApiProperty({ example: 'Ronda completa sin novedades' })
   observacion_ronda: string;

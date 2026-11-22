@@ -27,6 +27,7 @@ import {
   ApiBody,
 } from '@nestjs/swagger';
 import { Guardia } from './guardia.entity';
+import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Guardias')
 @ApiBearerAuth()
@@ -49,8 +50,11 @@ export class GuardiasController {
   @ApiResponse({ status: 409, description: 'RUT o correo ya existen.' })
   @ApiResponse({ status: 403, description: 'No autorizado para esta acción.' })
   @HttpCode(HttpStatus.CREATED)
-  async create(@Body() dto: CreateGuardiaDto): Promise<Guardia> {
-    return await this.guardiasService.create(dto);
+  async create(
+    @Body() dto: CreateGuardiaDto,
+    @CondominioId() condominioId: number,
+  ): Promise<Guardia> {
+    return await this.guardiasService.create(dto, condominioId);
   }
 
  
@@ -66,8 +70,8 @@ export class GuardiasController {
     description: 'Listado de guardias obtenido correctamente.',
     type: [Guardia],
   })
-  async findAll(): Promise<Guardia[]> {
-    return await this.guardiasService.findAll();
+  async findAll(@CondominioId() condominioId: number): Promise<Guardia[]> {
+    return await this.guardiasService.findAll(condominioId);
   }
 
   @Get(':id')
@@ -81,8 +85,11 @@ export class GuardiasController {
   @ApiParam({ name: 'id', example: 1, description: 'ID del guardia a consultar' })
   @ApiResponse({ status: 200, description: 'Guardia encontrado.', type: Guardia })
   @ApiResponse({ status: 404, description: 'Guardia no encontrado.' })
-  async findOne(@Param('id', ParseIntPipe) id: number): Promise<Guardia> {
-    return await this.guardiasService.findOne(id);
+  async findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CondominioId() condominioId: number,
+  ): Promise<Guardia> {
+    return await this.guardiasService.findOne(id, condominioId);
   }
 
 
@@ -102,8 +109,9 @@ export class GuardiasController {
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateGuardiaDto,
+    @CondominioId() condominioId: number,
   ): Promise<Guardia> {
-    return await this.guardiasService.update(id, dto);
+    return await this.guardiasService.update(id, dto, condominioId);
   }
 
  
@@ -119,7 +127,10 @@ export class GuardiasController {
   @ApiResponse({ status: 204, description: 'Guardia desactivado correctamente.' })
   @ApiResponse({ status: 404, description: 'Guardia no encontrado.' })
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
-    await this.guardiasService.remove(id);
+  async remove(
+    @Param('id', ParseIntPipe) id: number,
+    @CondominioId() condominioId: number,
+  ): Promise<void> {
+    await this.guardiasService.remove(id, condominioId);
   }
 }

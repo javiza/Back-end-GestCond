@@ -25,6 +25,7 @@ import { HealthController } from './common/health/health.controller';
 import { HealthService } from './common/health/health.service';
 import { HealthModule } from './common/health/health.module';
 import { FamiliaresModule } from './modules/familiares/familiares.module';
+import { SesionesModule } from './modules/sesiones/sesiones.module';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
@@ -53,15 +54,21 @@ import { FamiliaresModule } from './modules/familiares/familiares.module';
         retryDelay: 3000,
         keepConnectionAlive: true,
 
-        ssl: {
-          rejectUnauthorized: false,
-        },
+        // DB_SSL=false para BD local sin SSL. DB_SSL_REJECT_UNAUTHORIZED=true para validar el
+        // certificado (recomendado en producción si el proveedor lo permite).
+        ssl:
+          configService.get<string>('DB_SSL') === 'false'
+            ? false
+            : {
+                rejectUnauthorized:
+                  configService.get<string>('DB_SSL_REJECT_UNAUTHORIZED') === 'true',
+              },
 
         logging: false,
       }),
     }),
 
-    ...(process.env.USE_KAFKA === 'true' ? [KafkaModule] : []),
+    KafkaModule,
 
     UsuariosModule,
     AuthModule,
@@ -81,6 +88,7 @@ import { FamiliaresModule } from './modules/familiares/familiares.module';
     RegistroIngresosAdminModule,
      HealthModule,
      FamiliaresModule,
+    SesionesModule,
   ],
   
 

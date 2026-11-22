@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, MinLength, Matches } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 
@@ -18,9 +18,7 @@ export class LoginDto {
     description: 'Contraseña del usuario registrada en el sistema',
   })
   @IsNotEmpty({ message: 'La contraseña es obligatoria' })
-  @MinLength(8, { message: 'La contraseña debe tener al menos 8 caracteres' })
-  @Matches(/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[\W_]).+$/, {
-    message: 'Debe incluir mayúscula, minúscula, número y símbolo',
-  })
+  @IsString()
+  @MaxLength(128)
   password: string;
 }

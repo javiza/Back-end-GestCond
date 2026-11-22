@@ -40,6 +40,9 @@ from '../auth/roles.decorator';
 import { RolUsuario }
 from '../usuarios/usuarios.entity';
 
+import { CondominioId }
+from '../../common/tenant/condominio-id.decorator';
+
 @ApiTags('Familiares')
 
 @ApiBearerAuth()
@@ -49,6 +52,8 @@ JwtAuthGuard,
 RolesGuard
 )
 
+// Por defecto, solo administración y guardias; ningún locatario accede a familiares ajenos.
+@Roles(RolUsuario.ADMINISTRADOR, RolUsuario.GUARDIA)
 @Controller('familiares')
 
 export class FamiliaresController {
@@ -70,9 +75,11 @@ summary:'Crear familiar'
 
 create(
 @Body()
-dto:CreateFamiliareDto
+dto:CreateFamiliareDto,
+@CondominioId()
+condominioId:number
 ){
-return this.service.create(dto);
+return this.service.create(dto, condominioId);
 }
 
 @Get()
@@ -81,8 +88,11 @@ return this.service.create(dto);
 summary:'Listar familiares'
 })
 
-findAll(){
-return this.service.findAll();
+findAll(
+@CondominioId()
+condominioId:number
+){
+return this.service.findAll(condominioId);
 }
 
 @Get(':id')
@@ -93,10 +103,13 @@ findOne(
 'id',
 ParseIntPipe
 )
-id:number
+id:number,
+
+@CondominioId()
+condominioId:number
 
 ){
-return this.service.findOne(id);
+return this.service.findOne(id, condominioId);
 }
 
 @Patch(':id')
@@ -110,12 +123,16 @@ ParseIntPipe
 id:number,
 
 @Body()
-dto:UpdateFamiliareDto
+dto:UpdateFamiliareDto,
+
+@CondominioId()
+condominioId:number
 
 ){
 return this.service.update(
 id,
-dto
+dto,
+condominioId
 );
 }
 
@@ -127,11 +144,15 @@ remove(
 'id',
 ParseIntPipe
 )
-id:number
+id:number,
+
+@CondominioId()
+condominioId:number
 
 ){
 return this.service.remove(
-id
+id,
+condominioId
 );
 }
 

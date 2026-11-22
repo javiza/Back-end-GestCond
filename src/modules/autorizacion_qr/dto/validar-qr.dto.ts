@@ -22,18 +22,19 @@ export class ValidarQRDto {
     enum: ['visita', 'delivery', 'trabajador'],
     description: 'Tipo de visita correspondiente al código QR.',
   })
+  @IsOptional()
   @IsIn(['visita', 'delivery', 'trabajador'], {
     message: 'El tipo de visita debe ser "visita", "delivery" o "trabajador".',
   })
-  tipo_visita: 'visita' | 'delivery' | 'trabajador';
+  tipo_visita?: 'visita' | 'delivery' | 'trabajador';
 
   @ApiProperty({
     example: 'Juan Pérez',
     description: 'Nombre del visitante, delivery o trabajador autorizado.',
   })
+  @IsOptional()
   @IsString({ message: 'El nombre debe ser texto.' })
-  @IsNotEmpty({ message: 'El nombre es obligatorio.' })
-  nombre: string;
+  nombre?: string;
 
   @ApiProperty({
     example: '12345678-9',
@@ -69,6 +70,7 @@ export class ValidarQRDto {
     example: 5,
     description: 'ID del guardia que escanea o valida el QR.',
   })
+  @IsOptional()
   @IsInt({ message: 'El id_guardia debe ser un número entero.' })
-  id_guardia: number;
+  id_guardia?: number;
 }

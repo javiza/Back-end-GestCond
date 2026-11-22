@@ -1,3 +1,4 @@
+import { AuthModule } from '../auth/auth.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RegistroIngreso } from './registro-ingreso.entity';
@@ -8,7 +9,7 @@ import { RegistrosConsumer } from './registros-consumer';
 import { Turno } from '../turnos/turno.entity';
 import { RegistrosGateway } from './registros.gateway';
 @Module({
-  imports: [TypeOrmModule.forFeature([RegistroIngreso, Guardia, Turno])],
+  imports: [TypeOrmModule.forFeature([RegistroIngreso, Guardia, Turno]), AuthModule],
   controllers: [RegistrosIngresosController],
   providers: [RegistrosIngresosService, RegistrosConsumer, RegistrosGateway],
 })

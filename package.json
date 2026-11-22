@@ -1,5 +1,5 @@
 {
-  "name": "roperia-backend",
+  "name": "sentri-backend",
   "version": "0.0.1",
   "description": "",
   "author": "",
@@ -18,7 +18,14 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "migration:run": "typeorm-ts-node-commonjs migration:run -d src/data-source.ts",
+    "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/data-source.ts",
+    "migration:show": "typeorm-ts-node-commonjs migration:show -d src/data-source.ts",
+    "migration:contract:run": "typeorm-ts-node-commonjs migration:run -d src/data-source.contract.ts",
+    "migration:contract:revert": "typeorm-ts-node-commonjs migration:revert -d src/data-source.contract.ts",
+    "migration:run:prod": "typeorm migration:run -d dist/data-source.js",
+    "seed:superadmin": "ts-node src/seeds/superadmin.seed.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -32,6 +39,7 @@
     "@nestjs/platform-socket.io": "^11.1.8",
     "@nestjs/schedule": "^6.0.1",
     "@nestjs/swagger": "^11.2.0",
+    "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^11.0.0",
     "@nestjs/websockets": "^11.1.8",
     "bcrypt": "^6.0.0",
@@ -39,6 +47,7 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
     "exceljs": "^4.4.0",
+    "helmet": "^8.3.0",
     "kafkajs": "^2.2.4",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",

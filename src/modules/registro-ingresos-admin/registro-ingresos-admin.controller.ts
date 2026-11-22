@@ -1,12 +1,12 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
-import { RegistroIngresosAdminService } from './registro-ingresos-admin.service';
+import { Controller, Get, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { RegistroIngresosAdminService } from './registro-ingresos-admin.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RegistroIngreso } from '../registros-ingreso/registro-ingreso.entity';
 import { RolUsuario } from '../usuarios/usuarios.entity';
-
+import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Registros de Ingreso admin')
 @ApiBearerAuth()
@@ -15,16 +15,15 @@ import { RolUsuario } from '../usuarios/usuarios.entity';
 export class RegistroIngresosAdminController {
   constructor(private readonly service: RegistroIngresosAdminService) {}
 
-
   @Get('todas')
   @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({ summary: 'Listar todas las visitas registradas (modo completo)' })
   @ApiResponse({
     status: 200,
-    description: 'Listado completo de todas las visitas registradas.',
+    description: 'Listado completo de las visitas registradas en el condominio.',
     type: [RegistroIngreso],
   })
-  async listarTodas() {
-    return await this.service.listarTodasVisitas();
+  async listarTodas(@CondominioId() cid: number) {
+    return await this.service.listarTodasVisitas(cid);
   }
 }

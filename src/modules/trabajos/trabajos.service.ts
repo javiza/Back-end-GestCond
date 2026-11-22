@@ -16,21 +16,22 @@ export class TrabajosService {
     private readonly personalRepo: Repository<PersonalInterno>,
   ) {}
 
-  async create(dto: CreateTrabajoDto): Promise<Trabajo> {
-    const personal = await this.personalRepo.findOne({
-      where: { id: dto.id_personal_interno },
-    });
+  /** El personal debe existir y ser del condominio. */
+  private async personalDelCondominio(id: number, condominioId: number): Promise<PersonalInterno> {
+    const personal = await this.personalRepo.findOne({ where: { id, condominio_id: condominioId } });
+    if (!personal) throw new NotFoundException('Personal interno no encontrado');
+    return personal;
+  }
 
-    if (!personal) {
-      throw new NotFoundException('Personal interno no encontrado');
-    }
+  async create(dto: CreateTrabajoDto, condominioId: number): Promise<Trabajo> {
+    const personal = await this.personalDelCondominio(dto.id_personal_interno, condominioId);
 
-    // Usamos undefined en lugar de null
     const nuevoTrabajo = this.repo.create({
       trabajo_realizado: dto.trabajo_realizado,
       fecha_inicio: dto.fecha_inicio ? new Date(dto.fecha_inicio) : new Date(),
       fecha_termino: dto.fecha_termino ? new Date(dto.fecha_termino) : undefined,
       personal_interno: personal,
+      condominio_id: condominioId,
     });
 
     try {
@@ -43,16 +44,17 @@ export class TrabajosService {
     }
   }
 
-  async findAll(): Promise<Trabajo[]> {
+  async findAll(condominioId: number): Promise<Trabajo[]> {
     return this.repo.find({
+      where: { condominio_id: condominioId },
       relations: ['personal_interno'],
       order: { id: 'DESC' },
     });
   }
 
-  async findOne(id: number): Promise<Trabajo> {
+  async findOne(id: number, condominioId: number): Promise<Trabajo> {
     const trabajo = await this.repo.findOne({
-      where: { id },
+      where: { id, condominio_id: condominioId },
       relations: ['personal_interno'],
     });
 
@@ -60,28 +62,22 @@ export class TrabajosService {
     return trabajo;
   }
 
-  async update(id: number, dto: UpdateTrabajoDto): Promise<Trabajo> {
-    const trabajo = await this.findOne(id);
+  async update(id: number, dto: UpdateTrabajoDto, condominioId: number): Promise<Trabajo> {
+    const trabajo = await this.findOne(id, condominioId);
 
     if (dto.id_personal_interno) {
-      const personal = await this.personalRepo.findOne({
-        where: { id: dto.id_personal_interno },
-      });
-      if (!personal) throw new NotFoundException('Personal interno no encontrado');
-      trabajo.personal_interno = personal;
+      trabajo.personal_interno = await this.personalDelCondominio(dto.id_personal_interno, condominioId);
     }
-
-    // Asignación segura
-    Object.assign(trabajo, {
-      ...dto,
-      fecha_termino: dto.fecha_termino ? new Date(dto.fecha_termino) : trabajo.fecha_termino,
-    });
+    // Solo campos editables: nunca condominio_id ni el id de la fila.
+    if (dto.trabajo_realizado !== undefined) trabajo.trabajo_realizado = dto.trabajo_realizado;
+    if (dto.fecha_inicio) trabajo.fecha_inicio = new Date(dto.fecha_inicio);
+    if (dto.fecha_termino) trabajo.fecha_termino = new Date(dto.fecha_termino);
 
     return await this.repo.save(trabajo);
   }
 
-  async remove(id: number): Promise<void> {
-    const trabajo = await this.findOne(id);
+  async remove(id: number, condominioId: number): Promise<void> {
+    const trabajo = await this.findOne(id, condominioId);
     await this.repo.remove(trabajo);
   }
 }

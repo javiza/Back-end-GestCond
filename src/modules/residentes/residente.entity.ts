@@ -26,14 +26,13 @@ export class Residente {
   @Column({
     type: 'varchar',
     length: 12,
-    unique: true,
     nullable: false,
     comment: 'Validado con expresión regular en DTO',
   })
   rut!: string;
 
   @ApiProperty({ example: 'juan.perez@correo.cl', description: 'Correo electrónico del residente' })
-  @Column({ type: 'varchar', length: 100, unique: true, nullable: false })
+  @Column({ type: 'varchar', length: 100, nullable: false })
   email!: string;
 
   @ApiPropertyOptional({ example: '+56 9 9876 5432', description: 'Teléfono del residente' })
@@ -43,6 +42,9 @@ export class Residente {
   @ApiPropertyOptional({ example: true, description: 'Indica si el residente está activo' })
   @Column({ type: 'boolean', default: true })
   activo!: boolean;
+
+  @Column({ name: 'condominio_id', type: 'int' })
+  condominio_id!: number;
 
   @ApiProperty({
     example: '2025-10-31T18:00:00.000Z',

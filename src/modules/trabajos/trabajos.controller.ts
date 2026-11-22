@@ -24,6 +24,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolUsuario } from '../usuarios/usuarios.entity';
+import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Trabajos')
 @ApiBearerAuth()
@@ -36,8 +37,8 @@ export class TrabajosController {
 @Roles(RolUsuario.ADMINISTRADOR)
 @HttpCode(HttpStatus.CREATED)
 @ApiOperation({ summary: 'Registrar nuevo trabajo de personal interno' })
-create(@Body() dto: CreateTrabajoDto) {
-  return this.service.create(dto);
+create(@Body() dto: CreateTrabajoDto, @CondominioId() cid: number) {
+  return this.service.create(dto, cid);
 }
 
   @Get()
@@ -47,8 +48,8 @@ create(@Body() dto: CreateTrabajoDto) {
     status: 200,
     description: 'Listado de trabajos obtenido correctamente.',
   })
-  findAll() {
-    return this.service.findAll();
+  findAll(@CondominioId() cid: number) {
+    return this.service.findAll(cid);
   }
 
   @Get(':id')
@@ -56,8 +57,8 @@ create(@Body() dto: CreateTrabajoDto) {
   @ApiOperation({ summary: 'Obtener detalles de un trabajo específico' })
   @ApiResponse({ status: 200, description: 'Trabajo encontrado.' })
   @ApiResponse({ status: 404, description: 'Trabajo no encontrado.' })
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.service.findOne(id);
+  findOne(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
+    return this.service.findOne(id, cid);
   }
 
   @Put(':id')
@@ -68,8 +69,12 @@ create(@Body() dto: CreateTrabajoDto) {
     description: 'Trabajo actualizado exitosamente.',
   })
   @ApiResponse({ status: 404, description: 'Trabajo no encontrado.' })
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateTrabajoDto) {
-    return this.service.update(id, dto);
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateTrabajoDto,
+    @CondominioId() cid: number,
+  ) {
+    return this.service.update(id, dto, cid);
   }
 
   @Delete(':id')
@@ -77,7 +82,7 @@ create(@Body() dto: CreateTrabajoDto) {
   @ApiOperation({ summary: 'Eliminar un trabajo registrado' })
   @ApiResponse({ status: 200, description: 'Trabajo eliminado correctamente.' })
   @ApiResponse({ status: 404, description: 'Trabajo no encontrado.' })
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.service.remove(id);
+  remove(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
+    return this.service.remove(id, cid);
   }
 }

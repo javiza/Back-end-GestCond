@@ -11,12 +11,15 @@ export class Casa {
   id: number;
 
   @ApiProperty({ example: 'A-102', description: 'Número único de la casa (ej. A-102)' })
-  @Column({ type: 'varchar', length: 6, unique: true })
+  @Column({ type: 'varchar', length: 6 })
   numero: string;
 
   @ApiProperty({ example: 'Av. Central 456, Condominio Los Álamos', description: 'Dirección completa de la casa' })
   @Column({ type: 'varchar', length: 150 })
   direccion: string;
+
+  @Column({ name: 'condominio_id', type: 'int' })
+  condominio_id!: number;
 
 
 

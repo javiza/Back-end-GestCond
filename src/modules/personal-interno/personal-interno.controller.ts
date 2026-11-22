@@ -25,6 +25,7 @@ import {
   ApiResponse,
 } from '@nestjs/swagger';
 import { RolUsuario } from '../usuarios/usuarios.entity';
+import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Personal Interno')
 @ApiBearerAuth()
@@ -41,8 +42,8 @@ export class PersonalInternoController {
     status: 200,
     description: 'Listado de personal interno obtenido correctamente.',
   })
-  findAll() {
-    return this.service.findAll();
+  findAll(@CondominioId() cid: number) {
+    return this.service.findAll(cid);
   }
 
 
@@ -51,8 +52,8 @@ export class PersonalInternoController {
   @ApiOperation({ summary: 'Obtener un registro de personal interno por ID' })
   @ApiResponse({ status: 200, description: 'Registro encontrado.' })
   @ApiResponse({ status: 404, description: 'Registro no encontrado.' })
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.service.findOne(id);
+  findOne(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
+    return this.service.findOne(id, cid);
   }
 
 
@@ -60,8 +61,8 @@ export class PersonalInternoController {
   @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({ summary: 'Registrar nuevo trabajador interno' })
   @ApiResponse({ status: 201, description: 'Registro creado exitosamente.' })
-  create(@Body() dto: CreatePersonalInternoDto) {
-    return this.service.create(dto);
+  create(@Body() dto: CreatePersonalInternoDto, @CondominioId() cid: number) {
+    return this.service.create(dto, cid);
   }
 
   
@@ -70,8 +71,12 @@ export class PersonalInternoController {
   @ApiOperation({ summary: 'Actualizar datos de un trabajador interno' })
   @ApiResponse({ status: 200, description: 'Registro actualizado correctamente.' })
   @ApiResponse({ status: 404, description: 'Registro no encontrado.' })
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdatePersonalInternoDto) {
-    return this.service.update(id, dto);
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdatePersonalInternoDto,
+    @CondominioId() cid: number,
+  ) {
+    return this.service.update(id, dto, cid);
   }
 
  
@@ -82,8 +87,9 @@ export class PersonalInternoController {
   toggleActivo(
     @Param('id', ParseIntPipe) id: number,
     @Param('estado') estado: string,
+    @CondominioId() cid: number,
   ) {
-    return this.service.toggleActivo(id, estado === 'true');
+    return this.service.toggleActivo(id, estado === 'true', cid);
   }
 
   @Delete(':id')
@@ -92,7 +98,7 @@ export class PersonalInternoController {
   @ApiOperation({ summary: 'Eliminar trabajador interno' })
   @ApiResponse({ status: 204, description: 'Registro eliminado correctamente.' })
   @ApiResponse({ status: 404, description: 'Registro no encontrado.' })
-  async remove(@Param('id', ParseIntPipe) id: number) {
-    await this.service.remove(id);
+  async remove(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
+    await this.service.remove(id, cid);
   }
 }

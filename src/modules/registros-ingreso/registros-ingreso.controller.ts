@@ -29,6 +29,7 @@ import {
 import { RolUsuario } from '../usuarios/usuarios.entity';
 import { RegistroIngreso } from './registro-ingreso.entity';
 import { Request } from '@nestjs/common';
+import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 @ApiTags('Registros de Ingreso')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -45,14 +46,14 @@ export class RegistrosIngresosController {
     description: 'Listado de registros obtenido correctamente.',
     type: [RegistroIngreso],
   })
-  async findAll() {
-    return await this.service.findAll();
+  async findAll(@CondominioId() cid: number) {
+    return await this.service.findAll(cid);
   }
 @Get('deliveries-largos')
  @Roles(RolUsuario.GUARDIA)
  @ApiOperation({ summary: 'Obtener delivery con exceso de tiempo' })
-async deliveriesLargos() {
-  return this.service.obtenerDeliveriesLargos();
+async deliveriesLargos(@CondominioId() cid: number) {
+  return this.service.obtenerDeliveriesLargos(cid);
 }
 
 // GET - Listar todas las visitas registradas (para administrador o analítica)
@@ -66,8 +67,8 @@ async deliveriesLargos() {
     description: 'Listado completo de todas las visitas registradas.',
     type: [RegistroIngreso],
   })
-  async listarTodas() {
-    return await this.service.listarTodasVisitas();
+  async listarTodas(@CondominioId() cid: number) {
+    return await this.service.listarTodasVisitas(cid);
   }
   // GET - Obtener registro por ID
   @Get(':id')
@@ -80,17 +81,17 @@ async deliveriesLargos() {
     type: RegistroIngreso,
   })
   @ApiResponse({ status: 404, description: 'Registro no encontrado.' })
-  async findOne(@Param('id', ParseIntPipe) id: number) {
-    return await this.service.findOne(id);
+  async findOne(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
+    return await this.service.findOne(id, cid);
   }
 
   // POST - Crear registro
   @Post()
   @Roles(RolUsuario.GUARDIA)
-  async create(@Body() dto: CreateRegistroIngresoDto, @Request() req) {
+  async create(@Body() dto: CreateRegistroIngresoDto, @Request() req, @CondominioId() cid: number) {
     const usuario = req.user;
     dto.id_guardia = usuario.id; // id del usuario autenticado
-    return await this.service.create(dto);
+    return await this.service.create(dto, usuario?.id_guardia ?? null, cid);
   }
 
   // PUT - Actualizar registro existente
@@ -106,8 +107,9 @@ async deliveriesLargos() {
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateRegistroIngresoDto,
+    @CondominioId() cid: number,
   ) {
-    return await this.service.update(id, dto);
+    return await this.service.update(id, dto, cid);
   }
 
   // PATCH - Registrar salida
@@ -121,8 +123,8 @@ async deliveriesLargos() {
     status: 200,
     description: 'Salida registrada correctamente.',
   })
-  async registrarSalida(@Param('id', ParseIntPipe) id: number) {
-    return await this.service.registrarSalida(id);
+  async registrarSalida(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
+    return await this.service.registrarSalida(id, cid);
   }
 
   // DELETE - Eliminar registro (solo si aplica)
@@ -139,12 +141,13 @@ async deliveriesLargos() {
   })
   @ApiResponse({ status: 404, description: 'Registro no encontrado.' })
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
-    await this.service.remove(id);
+  async remove(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number): Promise<void> {
+    await this.service.remove(id, cid);
   }
   @Patch(':id/alerta-leida')
-async marcarAlertaLeida(@Param('id') id: number) {
-  return this.service.marcarAlertaLeida(id);
+  @Roles(RolUsuario.GUARDIA, RolUsuario.ADMINISTRADOR)
+async marcarAlertaLeida(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
+  return this.service.marcarAlertaLeida(id, cid);
 }
 
 

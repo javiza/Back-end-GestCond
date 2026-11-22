@@ -1,10 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PersonalInterno } from './personal-interno.entity';
 import { CreatePersonalInternoDto } from './dto/create-personal-interno.dto';
 import { UpdatePersonalInternoDto } from './dto/update-personal-interno.dto';
 import { EmpresaContratista } from '../empresas-contratistas/empresa-contratista.entity';
+
 @Injectable()
 export class PersonalInternoService {
   constructor(
@@ -14,66 +21,109 @@ export class PersonalInternoService {
     private readonly empresaRepo: Repository<EmpresaContratista>,
   ) {}
 
+  /** Formato de almacenamiento histórico: sin puntos ni guion, DV en mayúscula. */
+  private normalizarRut(rut: string): string {
+    return rut.replace(/\./g, '').replace(/-/g, '').toUpperCase();
+  }
 
-  findAll() {
+  /** La empresa debe existir y ser del mismo condominio. */
+  private async empresaDelCondominio(id: number, condominioId: number): Promise<EmpresaContratista> {
+    const empresa = await this.empresaRepo.findOne({ where: { id, condominio_id: condominioId } });
+    if (!empresa) throw new NotFoundException(`La empresa contratista con ID ${id} no existe.`);
+    return empresa;
+  }
+
+  private traducirErrorBd(error: any): never {
+    if (error instanceof HttpException) throw error;
+    if (error?.code === '23505') throw new ConflictException('Ya existe personal con ese RUT en este condominio.');
+    // El trigger de integridad multi-tenant rechaza vínculos entre condominios distintos
+    if (error?.code === 'P0001' || error?.code === '23503') {
+      throw new BadRequestException('La empresa indicada no pertenece a tu condominio.');
+    }
+    throw error;
+  }
+
+  findAll(condominioId: number) {
     return this.repo.find({
-      relations: ['empresa_contratista'], 
+      where: { condominio_id: condominioId },
+      relations: ['empresa_contratista'],
       order: { id: 'DESC' },
     });
   }
 
- 
-  async findOne(id: number) {
+  async findOne(id: number, condominioId: number) {
     const persona = await this.repo.findOne({
-      where: { id },
-      relations: ['empresa_contratista'], 
+      where: { id, condominio_id: condominioId },
+      relations: ['empresa_contratista'],
     });
 
     if (!persona) throw new NotFoundException('Personal no encontrado');
     return persona;
   }
 
-
- async create(dto: CreatePersonalInternoDto) {
-  const nuevo = this.repo.create({
-    nombre: dto.nombre.trim(),
-    rut: dto.rut.replace(/\./g, '').replace(/-/g, '').toUpperCase(),
-    cargo: dto.cargo.trim(),
-    activo: dto.activo ?? true,
-    id_empresa_contratista: dto.id_empresa_contratista ?? null, // 🔹 ahora sí guarda la FK directamente
-  });
-
-  const guardado = await this.repo.save(nuevo);
-
-  // Carga la empresa vinculada
-  return this.repo.findOne({
-    where: { id: guardado.id },
-    relations: ['empresa_contratista'],
-  });
-}
-
-
-  async update(id: number, dto: UpdatePersonalInternoDto) {
-    const persona = await this.findOne(id);
-    Object.assign(persona, dto);
-
+  async create(dto: CreatePersonalInternoDto, condominioId: number) {
     if (dto.id_empresa_contratista) {
-      persona.empresa_contratista = { id: dto.id_empresa_contratista } as any;
+      await this.empresaDelCondominio(dto.id_empresa_contratista, condominioId);
     }
 
-    return await this.repo.save(persona);
+    const rut = this.normalizarRut(dto.rut);
+    const existente = await this.repo.findOne({ where: { rut, condominio_id: condominioId } });
+    if (existente) throw new ConflictException('Ya existe personal con ese RUT en este condominio.');
+
+    try {
+      const guardado = await this.repo.save(
+        this.repo.create({
+          nombre: dto.nombre.trim(),
+          rut,
+          cargo: dto.cargo.trim(),
+          activo: dto.activo ?? true,
+          id_empresa_contratista: dto.id_empresa_contratista ?? null,
+          condominio_id: condominioId,
+        }),
+      );
+      return await this.findOne(guardado.id, condominioId);
+    } catch (error) {
+      return this.traducirErrorBd(error);
+    }
   }
 
- 
-  async toggleActivo(id: number, activo: boolean) {
-    const persona = await this.findOne(id);
+  async update(id: number, dto: UpdatePersonalInternoDto, condominioId: number) {
+    const persona = await this.findOne(id, condominioId);
+
+    if (dto.nombre !== undefined) persona.nombre = dto.nombre.trim();
+    if (dto.cargo !== undefined) persona.cargo = dto.cargo.trim();
+    if (dto.activo !== undefined) persona.activo = dto.activo;
+
+    if (dto.rut !== undefined) {
+      const rut = this.normalizarRut(dto.rut);
+      if (rut !== persona.rut) {
+        const repetido = await this.repo.findOne({ where: { rut, condominio_id: condominioId } });
+        if (repetido) throw new ConflictException('Ya existe personal con ese RUT en este condominio.');
+        persona.rut = rut;
+      }
+    }
+
+    if (dto.id_empresa_contratista) {
+      persona.empresa_contratista = await this.empresaDelCondominio(dto.id_empresa_contratista, condominioId);
+      persona.id_empresa_contratista = dto.id_empresa_contratista;
+    }
+
+    try {
+      await this.repo.save(persona);
+      return await this.findOne(id, condominioId);
+    } catch (error) {
+      return this.traducirErrorBd(error);
+    }
+  }
+
+  async toggleActivo(id: number, activo: boolean, condominioId: number) {
+    const persona = await this.findOne(id, condominioId);
     persona.activo = activo;
     return await this.repo.save(persona);
   }
 
-
-  async remove(id: number) {
-    const persona = await this.findOne(id);
+  async remove(id: number, condominioId: number) {
+    const persona = await this.findOne(id, condominioId);
     return await this.repo.remove(persona);
   }
 }

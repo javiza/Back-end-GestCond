@@ -14,12 +14,16 @@ export class PersonalInterno {
   @PrimaryGeneratedColumn()
   id: number;
 
+  @Column({ name: 'condominio_id', type: 'int' })
+  condominio_id!: number;
+
   @ApiProperty()
   @Column({ type: 'varchar', length: 100 })
   nombre: string;
 
+  // Único por condominio (índice uq_personal_interno_cond_rut), no global.
   @ApiProperty()
-  @Column({ type: 'varchar', length: 12, unique: true })
+  @Column({ type: 'varchar', length: 12 })
   rut: string;
 
   @ApiProperty()

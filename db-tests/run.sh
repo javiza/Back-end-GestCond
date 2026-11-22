@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Prueba las migraciones en una BD DESECHABLE de un PostgreSQL local (nunca en producción).
+# Requisitos: npm run build hecho; variables PGHOST PGPORT PGUSER (PGPASSWORD si aplica).
+#   PGHOST=localhost PGUSER=postgres ./db-tests/run.sh
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${PGHOST:?}"; : "${PGUSER:?}"; export PGPORT="${PGPORT:-5432}"
+DB="sentri_migtest_$$"; P="psql -v ON_ERROR_STOP=1 -q"
+trap '$P -d postgres -c "DROP DATABASE IF EXISTS $DB" >/dev/null' EXIT
+$P -d postgres -c "CREATE DATABASE $DB"
+node db-tests/sync_legacy.js "$DB"
+$P -d "$DB" -f db-tests/legacy_extras.sql
+$P -d "$DB" -f db-tests/legacy_seed.sql
+export DB_HOST="$PGHOST" DB_PORT="$PGPORT" DB_USERNAME="$PGUSER" DB_PASSWORD="${PGPASSWORD:-}" DB_DATABASE="$DB" DB_SSL=false
+echo ">> subir"; npm run -s migration:run | grep -E "executed successfully|rror"
+echo ">> verificar"; $P -d "$DB" -f scripts/verify-migration.sql >/dev/null && echo ok
+echo ">> comportamiento (aislamiento)"; $P -d "$DB" -f db-tests/verify_behavior.sql 2>&1 | grep -E "NOTICE:  OK|ERROR|FALLA"
+echo ">> contract subir/bajar"; npm run -s migration:contract:run | grep -E "executed|rror"; npm run -s migration:contract:revert | grep -E "reverted|rror"
+echo ">> bajar todo"; for i in 1 2 3 4 5 6 7 8; do npm run -s migration:revert | grep -E "reverted|rror"; done
+echo "TODO OK"

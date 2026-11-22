@@ -16,6 +16,9 @@ export class Turno {
   @ApiProperty({ example: 1 })
   id: number;
 
+  @Column({ name: 'condominio_id', type: 'int' })
+  condominio_id!: number;
+
   @ApiProperty({ example: 'Inicio de turno sin novedades' })
   @Column({ type: 'text', name: 'observacion_inicio', nullable: false })
   observacion_inicio: string;

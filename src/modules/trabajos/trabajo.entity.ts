@@ -15,6 +15,9 @@ export class Trabajo {
   @PrimaryGeneratedColumn()
   id: number;
 
+  @Column({ name: 'condominio_id', type: 'int' })
+  condominio_id!: number;
+
   @ApiProperty({
     example: 'Revisión de cámaras de seguridad',
     description: 'Descripción o tipo de trabajo realizado',

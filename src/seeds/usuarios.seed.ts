@@ -2,13 +2,22 @@ import { DataSource } from 'typeorm';
 import { RolUsuario, Usuario } from '../modules/usuarios/usuarios.entity';
 import * as bcrypt from 'bcryptjs';
 
+import 'dotenv/config';
+
+function requireEnv(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`Falta la variable ${name} (no se usan contraseñas por defecto).`);
+  return v;
+}
+
 const AppDataSource = new DataSource({
   type: 'postgres',
-  host: 'localhost',
-  port: 5432,
-  username: 'jona',
-  password: '1234',
-  database: 'roperia_db',
+  host: process.env.DB_HOST,
+  port: parseInt(process.env.DB_PORT || '5432', 10),
+  username: process.env.DB_USERNAME,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_DATABASE,
+  ssl: process.env.DB_SSL === 'false' ? false : { rejectUnauthorized: false },
   entities: [Usuario],
   synchronize: false,
 });
@@ -25,7 +34,7 @@ async function seed() {
         nombre: 'Admin',
         rut: '11111111-1',
         email: 'admin@correo.cl',
-        password: await bcrypt.hash('Admin123!', 10),
+        password: await bcrypt.hash(requireEnv('SEED_ADMIN_PASSWORD'), 10),
         rol: RolUsuario.ADMINISTRADOR,
       }),
     );
@@ -42,7 +51,7 @@ async function seed() {
         nombre: 'Guardia',
         rut: '22222222-2',
         email: 'guardia@correo.cl',
-        password: await bcrypt.hash('Guardia123!', 10),
+        password: await bcrypt.hash(requireEnv('SEED_GUARDIA_PASSWORD'), 10),
         rol: RolUsuario.GUARDIA,
       }),
     );
@@ -59,7 +68,7 @@ async function seed() {
         nombre: 'Locatario',
         rut: '33333333-3',
         email: 'locatario@correo.cl',
-        password: await bcrypt.hash('Locatario123!', 10),
+        password: await bcrypt.hash(requireEnv('SEED_LOCATARIO_PASSWORD'), 10),
         rol: RolUsuario.LOCATARIO,
       }),
     );

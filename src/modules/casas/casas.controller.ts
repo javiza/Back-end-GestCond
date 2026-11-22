@@ -26,6 +26,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolUsuario } from '../usuarios/usuarios.entity';
+import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Casas')
 @ApiBearerAuth()
@@ -39,8 +40,8 @@ export class CasasController {
   @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.GUARDIA)
   @ApiOperation({ summary: 'Listar todas las casas registradas' })
   @ApiResponse({ status: 200, description: 'Listado de casas obtenido correctamente.' })
-  findAll() {
-    return this.service.findAll();
+  findAll(@CondominioId() cid: number) {
+    return this.service.findAll(cid);
   }
 
  
@@ -50,8 +51,8 @@ export class CasasController {
   @ApiParam({ name: 'id', example: 1, description: 'ID numérico de la casa' })
   @ApiResponse({ status: 200, description: 'Casa encontrada correctamente.' })
   @ApiResponse({ status: 404, description: 'Casa no encontrada.' })
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.service.findOne(id);
+  findOne(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
+    return this.service.findOne(id, cid);
   }
 
 
@@ -61,8 +62,8 @@ export class CasasController {
   @ApiBody({ type: CreateCasaDto })
   @ApiResponse({ status: 201, description: 'Casa creada exitosamente.' })
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() dto: CreateCasaDto) {
-    return this.service.create(dto);
+  create(@Body() dto: CreateCasaDto, @CondominioId() cid: number) {
+    return this.service.create(dto, cid);
   }
 
  
@@ -73,8 +74,8 @@ export class CasasController {
   @ApiBody({ type: UpdateCasaDto })
   @ApiResponse({ status: 200, description: 'Casa actualizada correctamente.' })
   @ApiResponse({ status: 404, description: 'Casa no encontrada.' })
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateCasaDto) {
-    return this.service.update(id, dto);
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateCasaDto, @CondominioId() cid: number) {
+    return this.service.update(id, dto, cid);
   }
 
 
@@ -87,7 +88,7 @@ export class CasasController {
   @ApiResponse({ status: 204, description: 'Casa eliminada correctamente.' })
   @ApiResponse({ status: 404, description: 'Casa no encontrada.' })
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
-    await this.service.remove(id);
+  async remove(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number): Promise<void> {
+    await this.service.remove(id, cid);
   }
 }

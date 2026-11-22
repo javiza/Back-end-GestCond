@@ -15,6 +15,9 @@ export class AutorizacionQR {
   @PrimaryGeneratedColumn()
   id: number;
 
+  @Column({ name: 'condominio_id', type: 'int' })
+  condominio_id!: number;
+
   @ApiProperty({
     example: 'QR-ABCD1234',
     description: 'Código QR único asociado a la autorización de acceso.',

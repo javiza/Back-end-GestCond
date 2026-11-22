@@ -1,0 +1,156 @@
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { InjectDataSource } from '@nestjs/typeorm';
+import * as bcrypt from 'bcryptjs';
+import { DataSource, EntityManager } from 'typeorm';
+import { RegistroCondominioDto } from './dto/registro-condominio.dto';
+
+const DIAS_TRIAL = 14;
+
+function slugify(texto: string): string {
+  const base = texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 50)
+    .replace(/-+$/g, '');
+  return base || 'condominio';
+}
+
+@Injectable()
+export class RegistroCondominioService {
+  private readonly logger = new Logger(RegistroCondominioService.name);
+
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly jwtService: JwtService,
+  ) {}
+
+  /** Crea condominio + administrador + membresía + suscripción de prueba, todo en una transacción. */
+  async registrar(dto: RegistroCondominioDto) {
+    const passwordHash = await bcrypt.hash(dto.admin_password, 10);
+
+    try {
+      const { cond, user } = await this.dataSource.transaction(async (em) => {
+        await this.validarDuplicados(em, dto);
+
+        const direccion = `${dto.tipo_via} ${dto.calle} ${dto.numero}, ${dto.comuna}, ${dto.ciudad}, ${dto.region}`;
+        const slug = await this.slugDisponible(em, dto.nombre);
+
+        // 1) Condominio (el tenant)
+        const [cond] = await em.query(
+          `INSERT INTO condominios
+             (nombre, slug, rut, direccion, tipo_via, calle, numero, comuna, ciudad, region,
+              pais, contacto_nombre, contacto_email)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+           RETURNING id, nombre, slug`,
+          [
+            dto.nombre, slug, dto.rut, direccion, dto.tipo_via, dto.calle, dto.numero,
+            dto.comuna, dto.ciudad, dto.region, dto.pais, dto.admin_nombre, dto.correo,
+          ],
+        );
+
+        // 2) Usuario administrador
+        const [user] = await em.query(
+          `INSERT INTO usuarios (nombre, rut, email, password, rol)
+           VALUES ($1,$2,$3,$4,'administrador')
+           RETURNING id, nombre, email, rol::text AS rol`,
+          [dto.admin_nombre, dto.admin_rut, dto.admin_email, passwordHash],
+        );
+
+        // 3) Membresía. Un trigger transitorio de la BD (sentri_default_membership) asigna todo
+        //    usuario nuevo al condominio #1: se elimina esa fila para que el administrador
+        //    quede SOLO en su propio condominio.
+        await em.query(
+          `DELETE FROM usuario_condominio WHERE usuario_id = $1 AND condominio_id <> $2`,
+          [user.id, cond.id],
+        );
+        await em.query(
+          `INSERT INTO usuario_condominio (usuario_id, condominio_id, es_principal)
+           VALUES ($1,$2,TRUE)
+           ON CONFLICT (usuario_id, condominio_id) DO UPDATE SET es_principal = TRUE, activo = TRUE`,
+          [user.id, cond.id],
+        );
+
+        // 4) Suscripción de prueba (plan ESENCIAL)
+        const plan = await em.query(`SELECT id FROM planes WHERE codigo = 'ESENCIAL' LIMIT 1`);
+        if (plan.length) {
+          const [susc] = await em.query(
+            `INSERT INTO suscripciones (condominio_id, plan_id, estado, fin_trial)
+             VALUES ($1,$2,'TRIAL', NOW() + ($3 || ' days')::interval)
+             RETURNING id`,
+            [cond.id, plan[0].id, String(DIAS_TRIAL)],
+          );
+          await em.query(
+            `INSERT INTO suscripcion_eventos
+               (suscripcion_id, condominio_id, estado_anterior, estado_nuevo, motivo, actor_usuario_id)
+             VALUES ($1,$2,NULL,'TRIAL','Registro autoservicio',$3)`,
+            [susc.id, cond.id, user.id],
+          );
+        } else {
+          this.logger.warn('Plan ESENCIAL no existe: el condominio quedó sin suscripción.');
+        }
+
+        return { cond, user };
+      });
+
+      const payload = {
+        sub: user.id,
+        email: user.email,
+        rol: user.rol,
+        nombre: user.nombre,
+        id_guardia: null,
+        condominio_id: cond.id,
+      };
+      const access_token = this.jwtService.sign(payload, {
+        expiresIn: process.env.JWT_EXPIRES_IN || '12h',
+      });
+
+      this.logger.log(`Condominio registrado: #${cond.id} (${cond.slug})`);
+      return {
+        message: 'Condominio registrado correctamente',
+        access_token,
+        user: {
+          id: user.id,
+          id_guardia: null,
+          nombre: user.nombre,
+          email: user.email,
+          rol: user.rol,
+          condominio_id: cond.id,
+        },
+        condominio: { id: cond.id, nombre: cond.nombre, slug: cond.slug },
+      };
+    } catch (e: any) {
+      if (e instanceof ConflictException) throw e;
+      // carrera entre dos registros simultáneos: la BD hace cumplir la unicidad
+      if (e?.code === '23505') {
+        throw new ConflictException('Ya existe un registro con esos datos (RUT o correo).');
+      }
+      throw e;
+    }
+  }
+
+  private async validarDuplicados(em: EntityManager, dto: RegistroCondominioDto) {
+    const email = await em.query(`SELECT 1 FROM usuarios WHERE email = $1`, [dto.admin_email]);
+    if (email.length) throw new ConflictException('Ya existe un usuario con ese correo.');
+
+    const rutUser = await em.query(`SELECT 1 FROM usuarios WHERE rut = $1`, [dto.admin_rut]);
+    if (rutUser.length) throw new ConflictException('Ya existe un usuario con ese RUT.');
+
+    const rutCond = await em.query(`SELECT 1 FROM condominios WHERE rut = $1`, [dto.rut]);
+    if (rutCond.length) throw new ConflictException('Ya existe un condominio registrado con ese RUT.');
+  }
+
+  private async slugDisponible(em: EntityManager, nombre: string): Promise<string> {
+    const base = slugify(nombre);
+    let candidato = base;
+    for (let i = 0; i < 8; i++) {
+      const r = await em.query(`SELECT 1 FROM condominios WHERE slug = $1`, [candidato]);
+      if (!r.length) return candidato;
+      candidato = `${base}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+    return `${base}-${Date.now().toString(36)}`;
+  }
+}

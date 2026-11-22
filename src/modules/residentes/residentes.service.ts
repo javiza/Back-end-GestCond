@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Residente } from './residente.entity';
@@ -20,13 +20,23 @@ export class ResidentesService {
     private readonly usuariosRepo: Repository<Usuario>,
   ) {}
 
-  async create(dto: CreateResidenteDto): Promise<Residente> {
+  /** La casa indicada debe ser del mismo condominio (evita enlazar datos entre condominios). */
+  private async validarCasa(idCasa: number | undefined, condominioId: number) {
+    if (!idCasa) return;
+    const casa = await this.casasRepo.findOne({ where: { id: idCasa, condominio_id: condominioId } });
+    if (!casa) throw new BadRequestException(`La casa ${idCasa} no existe en tu condominio`);
+  }
+
+  async create(dto: CreateResidenteDto, condominioId: number): Promise<Residente> {
+    await this.validarCasa(dto.id_casa, condominioId);
+
     const nuevo = this.repo.create({
       nombre: dto.nombre,
       rut: dto.rut,
       email: dto.email,
-      telefono: dto.telefono, 
+      telefono: dto.telefono,
       activo: dto.activo ?? true,
+      condominio_id: condominioId,
       casa: dto.id_casa ? ({ id: dto.id_casa } as Casa) : undefined,
       usuario: dto.id_usuario ? ({ id: dto.id_usuario } as Usuario) : undefined,
     });
@@ -34,27 +44,17 @@ export class ResidentesService {
     return await this.repo.save(nuevo);
   }
 
-  async findAll(): Promise<Residente[]> {
+  async findAll(condominioId: number): Promise<Residente[]> {
     return this.repo.find({
+      where: { condominio_id: condominioId },
       relations: ['casa', 'usuario'],
       order: { id: 'ASC' },
     });
-    
   }
-// async findAll(): Promise<Residente[]> {
 
-//   const residentes = await this.repo.find({
-//     relations:['casa','usuario'],
-//     order:{id:'ASC'}
-//   });
-
-//   console.log('BACKEND RESIDENTES:', residentes);
-
-//   return residentes;
-// }
-async findOne(id: number): Promise<Residente> {
+  async findOne(id: number, condominioId: number): Promise<Residente> {
     const residente = await this.repo.findOne({
-      where: { id },
+      where: { id, condominio_id: condominioId },
       relations: ['casa', 'usuario'],
     });
 
@@ -65,21 +65,23 @@ async findOne(id: number): Promise<Residente> {
     return residente;
   }
 
-  async update(id: number, dto: UpdateResidenteDto): Promise<Residente> {
-    const residente = await this.findOne(id);
+  async update(id: number, dto: UpdateResidenteDto, condominioId: number): Promise<Residente> {
+    const residente = await this.findOne(id, condominioId);
+    await this.validarCasa(dto.id_casa, condominioId);
 
+    const { id_casa, id_usuario, ...campos } = dto;
     Object.assign(residente, {
-      ...dto,
+      ...campos,
       telefono: dto.telefono ?? residente.telefono,
-      casa: dto.id_casa ? ({ id: dto.id_casa } as Casa) : residente.casa,
-      usuario: dto.id_usuario ? ({ id: dto.id_usuario } as Usuario) : residente.usuario,
+      casa: id_casa ? ({ id: id_casa } as Casa) : residente.casa,
+      usuario: id_usuario ? ({ id: id_usuario } as Usuario) : residente.usuario,
     });
 
     return await this.repo.save(residente);
   }
 
-  async remove(id: number): Promise<void> {
-    const residente = await this.findOne(id);
+  async remove(id: number, condominioId: number): Promise<void> {
+    const residente = await this.findOne(id, condominioId);
     await this.repo.remove(residente);
   }
 }

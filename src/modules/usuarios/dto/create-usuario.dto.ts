@@ -28,7 +28,7 @@ export class CreateUsuarioDto {
   @ApiProperty({ example: 'Password123!', description: 'Contraseña segura (mínimo 8 caracteres)' })
   @IsNotEmpty()
   @MinLength(8)
-  @Matches(/^(?=.*[A-Z])(?=.*\d)[A-Za-z\d]{8}$/, {
+  @Matches(/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[\W_]).{8,128}$/, {
     message: 'La contraseña debe contener mayúscula, minúscula, número y símbolo',
   })
   password: string;

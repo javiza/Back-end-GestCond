@@ -1,47 +1,27 @@
-import { CreateRegistroIngresosAdminDto } from './dto/create-registro-ingresos-admin.dto';
-import { UpdateRegistroIngresosAdminDto } from './dto/update-registro-ingresos-admin.dto';
-import { Injectable, NotFoundException, InternalServerErrorException, BadRequestException } from '@nestjs/common';
-import { RegistroIngreso } from '../registros-ingreso/registro-ingreso.entity';
+import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { RegistroIngreso } from '../registros-ingreso/registro-ingreso.entity';
+
 @Injectable()
 export class RegistroIngresosAdminService {
+  private readonly logger = new Logger(RegistroIngresosAdminService.name);
 
-constructor(
+  constructor(
     @InjectRepository(RegistroIngreso)
     private readonly repo: Repository<RegistroIngreso>,
-
-  
   ) {}
 
-
-  create(createRegistroIngresosAdminDto: CreateRegistroIngresosAdminDto) {
-    return 'This action adds a new registroIngresosAdmin';
-  }
-
-  findAll() {
-    return `This action returns all registroIngresosAdmin`;
-  }
-
-  findOne(id: number) {
-    return `This action returns a #${id} registroIngresosAdmin`;
-  }
-
-  update(id: number, updateRegistroIngresosAdminDto: UpdateRegistroIngresosAdminDto) {
-    return `This action updates a #${id} registroIngresosAdmin`;
-  }
-
-  remove(id: number) {
-    return `This action removes a #${id} registroIngresosAdmin`;
-  }
-   async listarTodasVisitas(): Promise<RegistroIngreso[]> {
+  /** Todas las visitas del condominio del administrador autenticado. */
+  async listarTodasVisitas(condominioId: number): Promise<RegistroIngreso[]> {
     try {
       return await this.repo.find({
+        where: { condominio_id: condominioId },
         relations: ['guardia', 'autorizacionQR'],
         order: { fechaHoraIngreso: 'DESC' },
       });
-    } catch (error) {
-      console.error(' Error al listar todas las visitas:', error);
+    } catch (error: any) {
+      this.logger.error(`Error al listar todas las visitas: ${error?.message}`);
       throw new InternalServerErrorException('Error al listar todas las visitas registradas.');
     }
   }

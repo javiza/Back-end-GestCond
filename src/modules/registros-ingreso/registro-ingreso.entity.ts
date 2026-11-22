@@ -14,6 +14,9 @@ export class RegistroIngreso {
   @PrimaryGeneratedColumn()
   id: number;
 
+  @Column({ name: 'condominio_id', type: 'int' })
+  condominio_id!: number;
+
   @Column({ type: 'varchar', length: 100, nullable: true })
   nombre?: string | null;
 

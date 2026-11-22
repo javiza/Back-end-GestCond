@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, ForbiddenException } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -13,8 +13,9 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolUsuario } from '../usuarios/usuarios.entity';
-  import { Get, Param } from '@nestjs/common'; 
+  import { Get, Param, ParseIntPipe } from '@nestjs/common';
 import { Request } from '@nestjs/common';
+import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Autorización QR')
 @ApiBearerAuth()
@@ -33,8 +34,8 @@ export class AutorizacionQRController {
   })
   @ApiBody({ type: CrearAutorizacionDto })
   @ApiResponse({ status: 201, description: 'Autorización creada exitosamente.' })
-  crear(@Body() dto: CrearAutorizacionDto) {
-    return this.service.crear(dto);
+  crear(@Body() dto: CrearAutorizacionDto, @Request() req, @CondominioId() cid: number) {
+    return this.service.crear(dto, req.user, cid);
   }
 
   @Post('validar')
@@ -47,8 +48,8 @@ export class AutorizacionQRController {
   @ApiBody({ type: ValidarQRDto })
   @ApiResponse({ status: 200, description: 'QR válido, evento emitido.' })
   @ApiResponse({ status: 404, description: 'Código QR inexistente o inválido.' })
-  validar(@Body() dto: ValidarQRDto) {
-    return this.service.validarQR(dto);
+  validar(@Body() dto: ValidarQRDto, @Request() req, @CondominioId() cid: number) {
+    return this.service.validarQR(dto, req.user, cid);
  
   }
 
@@ -63,8 +64,8 @@ export class AutorizacionQRController {
     'Devuelve todas las autorizaciones QR creadas en el sistema, incluyendo nombre de visita, motivo, usuario y fecha.',
 })
 @ApiResponse({ status: 200, description: 'Listado obtenido correctamente.' })
-findAll() {
-  return this.service.findAll();
+findAll(@CondominioId() cid: number) {
+  return this.service.findAll(cid);
 }
 // Obtener las visitas QR creadas por un usuario específico
 @Get('usuario/:id')
@@ -76,8 +77,12 @@ findAll() {
 })
 @ApiResponse({ status: 200, description: 'Listado filtrado por usuario obtenido correctamente.' })
 @ApiResponse({ status: 404, description: 'Usuario no encontrado.' })
-findByUsuario(@Param('id') id: number) {
-  return this.service.findByUsuario(Number(id));
+findByUsuario(@Param('id', ParseIntPipe) id: number, @Request() req, @CondominioId() cid: number) {
+  // Un locatario solo puede consultar sus propias autorizaciones.
+  if (req.user?.rol === RolUsuario.LOCATARIO && Number(id) !== Number(req.user.id)) {
+    throw new ForbiddenException('No puedes consultar autorizaciones de otro usuario.');
+  }
+  return this.service.findByUsuario(Number(id), cid);
 }
 @Get('mis-autorizaciones')
 @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.LOCATARIO)
@@ -87,12 +92,8 @@ findByUsuario(@Param('id') id: number) {
     'Devuelve todas las autorizaciones QR registradas por el usuario actual autenticado.',
 })
 @ApiResponse({ status: 200, description: 'Listado obtenido correctamente.' })
-@Get('mis-autorizaciones')
-findMine(@Request() req) {
-  console.log('🧩 Usuario autenticado:', req.user);
-  const userId = req.user?.id;
-  console.log('🧩 ID detectado:', userId);
-  return this.service.findByUsuario(Number(userId));
+findMine(@Request() req, @CondominioId() cid: number) {
+  return this.service.findByUsuario(Number(req.user?.id), cid);
 }
 
 }

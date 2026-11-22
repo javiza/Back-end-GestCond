@@ -8,8 +8,11 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import { RegistroCondominioDto } from './dto/registro-condominio.dto';
+import { RegistroCondominioService } from './registro-condominio.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import {
   ApiTags,
@@ -25,13 +28,18 @@ import {
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly registroService: RegistroCondominioService,
+  ) {}
 
   
     // Iniciar sesión
     // Valida las credenciales y genera un token JWT con rol, email e ID.
   
   @Post('login')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } }) // 5 intentos/min por IP
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Iniciar sesión y obtener un JWT',
@@ -59,7 +67,24 @@ export class AuthController {
   }
 
   
-    // Perfil del usuario autenticado
+    // Registro de un nuevo condominio (público)
+  // Crea el condominio, su administrador, la membresía y una suscripción de prueba.
+  @Post('registro-condominio')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 600_000 } }) // 5 registros / 10 min por IP
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Registrar un nuevo condominio y su administrador',
+    description:
+      'Endpoint público. Crea el condominio (tenant), el usuario administrador, su membresía y una suscripción TRIAL. Devuelve un JWT listo para usar.',
+  })
+  @ApiResponse({ status: 201, description: 'Condominio registrado' })
+  @ApiResponse({ status: 409, description: 'RUT o correo ya registrado' })
+  async registrarCondominio(@Body() dto: RegistroCondominioDto) {
+    return this.registroService.registrar(dto);
+  }
+
+  // Perfil del usuario autenticado
     // Retorna la información contenida en el token JWT (id, email, rol).
    
   @Get('me')

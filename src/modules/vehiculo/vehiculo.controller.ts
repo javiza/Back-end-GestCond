@@ -27,6 +27,7 @@ import {
   ApiBody,
 } from '@nestjs/swagger';
 import { Vehiculo } from './vehiculo.entity';
+import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Vehículos')
 @ApiBearerAuth()
@@ -45,8 +46,8 @@ export class VehiculosController {
   @ApiBody({ type: CreateVehiculoDto })
   @ApiResponse({ status: 201, description: 'Vehículo creado correctamente.', type: Vehiculo })
   @ApiResponse({ status: 409, description: 'Patente duplicada.' })
-  create(@Body() dto: CreateVehiculoDto) {
-    return this.service.create(dto);
+  create(@Body() dto: CreateVehiculoDto, @CondominioId() condominioId: number) {
+    return this.service.create(dto, condominioId);
   }
 
   @Get()
@@ -56,12 +57,12 @@ export class VehiculosController {
     description: 'Devuelve todos los vehículos con su casa asociada.',
   })
   @ApiResponse({ status: 200, description: 'Listado obtenido correctamente.', type: [Vehiculo] })
-  findAll() {
-    return this.service.findAll();
+  findAll(@CondominioId() condominioId: number) {
+    return this.service.findAll(condominioId);
   }
 
   @Get(':id')
-  @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.GUARDIA, RolUsuario.LOCATARIO)
+  @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.GUARDIA)
   @ApiOperation({
     summary: 'Obtener detalles de un vehículo por ID',
     description: 'Retorna la información del vehículo y su casa asociada.',
@@ -69,8 +70,8 @@ export class VehiculosController {
   @ApiParam({ name: 'id', example: 1, description: 'Identificador numérico del vehículo' })
   @ApiResponse({ status: 200, description: 'Vehículo encontrado.', type: Vehiculo })
   @ApiResponse({ status: 404, description: 'Vehículo no encontrado.' })
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.service.findOne(id);
+  findOne(@Param('id', ParseIntPipe) id: number, @CondominioId() condominioId: number) {
+    return this.service.findOne(id, condominioId);
   }
 
   @Put(':id')
@@ -84,8 +85,12 @@ export class VehiculosController {
   @ApiBody({ type: UpdateVehiculoDto })
   @ApiResponse({ status: 200, description: 'Vehículo actualizado correctamente.', type: Vehiculo })
   @ApiResponse({ status: 404, description: 'Vehículo no encontrado.' })
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateVehiculoDto) {
-    return this.service.update(id, dto);
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateVehiculoDto,
+    @CondominioId() condominioId: number,
+  ) {
+    return this.service.update(id, dto, condominioId);
   }
 
   @Delete(':id')
@@ -99,7 +104,7 @@ export class VehiculosController {
   @ApiParam({ name: 'id', example: 1 })
   @ApiResponse({ status: 204, description: 'Vehículo eliminado correctamente.' })
   @ApiResponse({ status: 404, description: 'Vehículo no encontrado.' })
-  async remove(@Param('id', ParseIntPipe) id: number) {
-    await this.service.remove(id);
+  async remove(@Param('id', ParseIntPipe) id: number, @CondominioId() condominioId: number) {
+    await this.service.remove(id, condominioId);
   }
 }

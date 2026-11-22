@@ -26,7 +26,8 @@ import {
   ApiParam,
   ApiBody,
 } from '@nestjs/swagger';
-import { Usuario,RolUsuario } from './usuarios.entity';
+import { Usuario, RolUsuario } from './usuarios.entity';
+import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Usuarios')
 @ApiBearerAuth()
@@ -48,18 +49,23 @@ export class UsuariosController {
   @ApiResponse({ status: 409, description: 'Email o RUT ya existen.' })
   @ApiResponse({ status: 403, description: 'No autorizado para esta acción.' })
   @HttpCode(HttpStatus.CREATED)
-  async create(@Body() createUsuarioDto: CreateUsuarioDto): Promise<Usuario> {
-    return await this.usuariosService.create(createUsuarioDto);
+  async create(
+    @Body() createUsuarioDto: CreateUsuarioDto,
+    @CondominioId() condominioId: number,
+  ): Promise<Usuario> {
+    return await this.usuariosService.create(createUsuarioDto, condominioId);
   }
 
   @Get()
+  @UseGuards(RolesGuard)
+  @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Listar usuarios activos',
     description: 'Devuelve una lista de usuarios activos. Requiere autenticación JWT.',
   })
   @ApiResponse({ status: 200, description: 'Lista de usuarios activos.', type: [Usuario] })
-  async findAll(): Promise<Usuario[]> {
-    return await this.usuariosService.findAll();
+  async findAll(@CondominioId() condominioId: number): Promise<Usuario[]> {
+    return await this.usuariosService.findAll(condominioId);
   }
 
   @Get('me')
@@ -69,10 +75,12 @@ export class UsuariosController {
   })
   @ApiResponse({ status: 200, description: 'Datos del usuario autenticado.', type: Usuario })
   async getProfile(@Req() req): Promise<Usuario> {
-    return await this.usuariosService.findOne(req.user.id);
+    return await this.usuariosService.findSelf(req.user.id);
   }
 
   @Get(':id')
+  @UseGuards(RolesGuard)
+  @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Obtener usuario por ID',
     description: 'Devuelve la información pública del usuario según su ID.',
@@ -80,8 +88,11 @@ export class UsuariosController {
   @ApiParam({ name: 'id', example: 1, description: 'ID numérico del usuario' })
   @ApiResponse({ status: 200, description: 'Usuario encontrado.', type: Usuario })
   @ApiResponse({ status: 404, description: 'Usuario no encontrado.' })
-  async findOne(@Param('id', ParseIntPipe) id: number): Promise<Usuario> {
-    return await this.usuariosService.findOne(id);
+  async findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CondominioId() condominioId: number,
+  ): Promise<Usuario> {
+    return await this.usuariosService.findOne(id, condominioId);
   }
 
   @Put(':id')
@@ -100,8 +111,10 @@ export class UsuariosController {
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateUsuarioDto: UpdateUsuarioDto,
+    @CondominioId() condominioId: number,
+    @Req() req,
   ): Promise<Usuario> {
-    return await this.usuariosService.update(id, updateUsuarioDto);
+    return await this.usuariosService.update(id, updateUsuarioDto, condominioId, req.user.id);
   }
 
   @Delete(':id')
@@ -116,7 +129,11 @@ export class UsuariosController {
   @ApiResponse({ status: 204, description: 'Usuario desactivado correctamente.' })
   @ApiResponse({ status: 404, description: 'Usuario no encontrado.' })
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
-    await this.usuariosService.remove(id);
+  async remove(
+    @Param('id', ParseIntPipe) id: number,
+    @CondominioId() condominioId: number,
+    @Req() req,
+  ): Promise<void> {
+    await this.usuariosService.remove(id, condominioId, req.user.id);
   }
 }

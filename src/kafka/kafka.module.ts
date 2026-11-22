@@ -1,24 +1,71 @@
-import { Module, Global } from '@nestjs/common';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { Global, Inject, Logger, Module, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { ClientKafka } from '@nestjs/microservices';
+import { EMPTY } from 'rxjs';
 
+export const KAFKA_SERVICE = 'KAFKA_SERVICE';
+
+/**
+ * Productor Kafka compartido por todo el backend.
+ *
+ * - USE_KAFKA=true  -> publica eventos en KAFKA_BROKER (por defecto localhost:9092).
+ * - cualquier otro valor -> cliente "nulo": emit() no hace nada y no se intenta ninguna conexión
+ *   (útil en Render o en local cuando no hay Kafka levantado).
+ *
+ * La configuración se lee con ConfigService al crear el proveedor, es decir, cuando el .env
+ * ya está cargado (antes se leía al importar el archivo y KAFKA_BROKER se ignoraba).
+ */
 @Global()
 @Module({
-  imports: [
-    ClientsModule.register([
-      {
-        name: 'KAFKA_SERVICE',
-        transport: Transport.KAFKA,
-        options: {
+  providers: [
+    {
+      provide: KAFKA_SERVICE,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService): ClientKafka => {
+        const logger = new Logger('Kafka');
+
+        if (config.get<string>('USE_KAFKA') !== 'true') {
+          logger.log('Kafka desactivado (USE_KAFKA distinto de "true"): los eventos no se publican.');
+          return {
+            emit: () => EMPTY,
+            connect: async () => undefined,
+            close: async () => undefined,
+          } as unknown as ClientKafka;
+        }
+
+        const brokers = (config.get<string>('KAFKA_BROKER') || 'localhost:9092')
+          .split(',')
+          .map((b) => b.trim())
+          .filter(Boolean);
+        logger.log(`Kafka activado. Brokers: ${brokers.join(', ')}`);
+
+        return new ClientKafka({
           client: {
-            brokers: [process.env.KAFKA_BROKER || 'localhost:9092'],
+            clientId: 'condominio-backend',
+            brokers,
+            // Si Kafka arranca un poco después que el backend, kafkajs reintenta ~1 minuto.
+            retry: { initialRetryTime: 300, retries: 12 },
           },
-          consumer: {
-            groupId: process.env.KAFKA_GROUP_ID || 'condominio-consumer',
-          },
-        },
+          producerOnlyMode: true,
+        });
       },
-    ]),
+    },
   ],
-  exports: [ClientsModule],
+  exports: [KAFKA_SERVICE],
 })
-export class KafkaModule {}
+export class KafkaModule implements OnModuleInit, OnApplicationShutdown {
+  private readonly logger = new Logger('Kafka');
+
+  constructor(@Inject(KAFKA_SERVICE) private readonly kafka: ClientKafka) {}
+
+  // Conecta en segundo plano para ver el error al arrancar, sin bloquear el inicio de la API.
+  onModuleInit() {
+    this.kafka.connect().catch((e: any) => {
+      this.logger.error(`No se pudo conectar con Kafka: ${e?.message}. Reinicia el backend cuando Kafka esté arriba.`);
+    });
+  }
+
+  async onApplicationShutdown() {
+    await this.kafka.close();
+  }
+}

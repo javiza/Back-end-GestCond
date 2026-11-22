@@ -28,10 +28,12 @@ export class Vehiculo {
   })
   @Column({
     type:'varchar',
-    length:10,
-    unique:true
+    length:10
   })
   patente!:string;
+
+  @Column({ name: 'condominio_id', type: 'int' })
+  condominio_id!: number;
 
   @ApiProperty({
     example:'Toyota',

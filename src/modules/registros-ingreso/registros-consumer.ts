@@ -20,7 +20,21 @@ export class RegistrosConsumer {
     const data = message?.value ?? message;
 
     try {
+      const idGuardia = Number(data.id_guardia);
+      if (!idGuardia) {
+        this.logger.warn('Evento AUTORIZACION_VALIDADA sin id_guardia: se descarta.');
+        return;
+      }
+      // El condominio se toma del guardia: nunca de un valor por defecto.
+      const filas = await this.repo.query('SELECT condominio_id FROM guardias WHERE id = $1', [idGuardia]);
+      const condominioId = filas?.[0]?.condominio_id;
+      if (!condominioId) {
+        this.logger.warn(`Evento descartado: guardia ${idGuardia} no existe.`);
+        return;
+      }
+
       const entidad = this.repo.create({
+        condominio_id: condominioId,
         nombre: data.nombre?.trim() || null,
         rut: data.rut
           ? data.rut.replace(/\./g, '').replace(/[^0-9kK-]/g, '').toUpperCase()
@@ -35,7 +49,7 @@ export class RegistrosConsumer {
           : new Date(),
 
         // FK hacia guardias (tu tabla usa id_guardia)
-        guardia: { id: Number(data.id_guardia) || 1 } as any,
+        guardia: { id: idGuardia } as any,
 
         // Asociación con autorización QR (si aplica)
         autorizacionQR: data.id_autorizacion_qr

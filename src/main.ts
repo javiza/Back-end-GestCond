@@ -3,8 +3,14 @@ import { AppModule } from './app.module';
 import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filter';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { IoAdapter } from '@nestjs/platform-socket.io';
+import { ValidationPipe } from '@nestjs/common';
+import helmet from 'helmet';
+import { runPendingMigrations } from './database/run-migrations';
 
 async function bootstrap() {
+  // Migraciones automáticas (candado + fallo = no arrancar). Ver src/database/run-migrations.ts
+  await runPendingMigrations();
+
   // === Zona horaria Chile ===
   process.env.TZ = 'America/Santiago';
 
@@ -20,12 +26,23 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   // === CORS para Front y WebSockets ===
+  const defaultOrigins = [
+    'http://localhost:4200',
+    'http://localhost:8100',
+    'https://front-end-gestcond.onrender.com',
+  ];
+  const origins = process.env.CORS_ORIGINS
+    ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+    : defaultOrigins;
+
+  // === Cabeceras de seguridad ===
+  app.use(helmet());
+
+  // === Validación global de DTO (class-validator) ===
+  app.useGlobalPipes(new ValidationPipe({ transform: true }));
+
   app.enableCors({
-    origin: [
-      'http://localhost:4200',
-      'http://localhost:8100',
-      'https://front-end-gestcond.onrender.com',
-    ],
+    origin: origins,
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
   });
@@ -44,8 +61,13 @@ async function bootstrap() {
     .addBearerAuth()
     .build();
 
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document);
+  // Swagger solo fuera de producción (o si se habilita explícitamente)
+  const swaggerEnabled =
+    process.env.NODE_ENV !== 'production' || process.env.SWAGGER_ENABLED === 'true';
+  if (swaggerEnabled) {
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api', app, document);
+  }
 
   // === Shutdown Hooks (Render a veces congela procesos) ===
   app.enableShutdownHooks();
@@ -54,7 +76,7 @@ async function bootstrap() {
   await app.listen(PORT);
 
   console.log(`Servidor HTTP corriendo en puerto ${PORT}`);
-  console.log(`Swagger disponible en: http://localhost:${PORT}/api`);
+  if (swaggerEnabled) console.log(`Swagger disponible en: http://localhost:${PORT}/api`);
 }
 
 bootstrap();

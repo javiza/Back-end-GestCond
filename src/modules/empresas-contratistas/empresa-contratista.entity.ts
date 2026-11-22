@@ -51,6 +51,9 @@ rut: string | null;
   @Column({ type: 'boolean', default: true })
   activa: boolean;
 
+  @Column({ name: 'condominio_id', type: 'int' })
+  condominio_id!: number;
+
  
   @OneToMany(() => Guardia, (guardia) => guardia.empresaContratista)
 guardias: Guardia[];

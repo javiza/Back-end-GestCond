@@ -1,0 +1,17 @@
+# PostgreSQL local para pruebas de SENTRI (no toca tu Kafka ni nada de producción).
+#   docker compose -f docker-compose.local.yml up -d
+#   (si tu Docker es antiguo: docker-compose -f docker-compose.local.yml up -d)
+services:
+  postgres:
+    image: postgres:16
+    container_name: sentri-pg-local
+    environment:
+      POSTGRES_USER: sentri
+      POSTGRES_PASSWORD: sentri_local
+      POSTGRES_DB: sentri_local
+    ports:
+      - "5433:5432"          # 5433 para no chocar con un PostgreSQL local en 5432
+    volumes:
+      - sentri_pg_local:/var/lib/postgresql/data
+volumes:
+  sentri_pg_local:

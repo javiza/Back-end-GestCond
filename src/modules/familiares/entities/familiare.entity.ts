@@ -37,10 +37,12 @@ export class Familiar {
   @Column({
     type: 'varchar',
     length: 12,
-    unique: true,
     nullable: true,
   })
   rut?: string | null;
+
+  @Column({ name: 'condominio_id', type: 'int' })
+  condominio_id!: number;
 
   @ApiProperty({
     example: 'Hijo',
