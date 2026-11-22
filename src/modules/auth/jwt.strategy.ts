@@ -2,7 +2,9 @@ import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { DataSource } from 'typeorm';
 import { UsuariosService } from '../usuarios/usuarios.service';
+import { esMiembroActivo } from '../../common/tenant/membresia';
 import { requireJwtSecret } from './jwt-secret';
 
 export interface JwtPayload {
@@ -21,6 +23,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     config: ConfigService,
     private readonly usuariosService: UsuariosService,
+    private readonly dataSource: DataSource,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -45,13 +48,38 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Sesión inválida o usuario desactivado');
     }
 
+    // El condominio y el guardia del token NO se aceptan a ciegas: se revalidan contra la BD en cada
+    // petición. Así, quitarle la membresía a un usuario (o dar de baja a un guardia) corta su acceso
+    // de inmediato en vez de esperar a que venza el token, y un token no sirve para otro condominio.
+    const condominioId = payload.condominio_id ?? null;
+    if (condominioId !== null) {
+      const miembro = await esMiembroActivo(this.dataSource, payload.sub, Number(condominioId));
+      if (!miembro) {
+        throw new UnauthorizedException('Ya no perteneces a este condominio');
+      }
+    }
+
+    const idGuardia = payload.id_guardia ?? null;
+    if (idGuardia !== null) {
+      const guardia = await this.dataSource.query(
+        `SELECT 1 FROM guardias
+          WHERE id = $1 AND id_usuario = $2 AND activo = TRUE
+            AND ($3::int IS NULL OR condominio_id = $3::int)
+          LIMIT 1`,
+        [idGuardia, payload.sub, condominioId],
+      );
+      if (!guardia.length) {
+        throw new UnauthorizedException('Guardia inactivo o no asociado a tu usuario');
+      }
+    }
+
     return {
       id: payload.sub,
       email: payload.email,
       rol: usuario.rol,
       nombre: payload.nombre || 'Sin nombre',
-      id_guardia: payload.id_guardia || null,
-      condominio_id: payload.condominio_id ?? null,
+      id_guardia: idGuardia,
+      condominio_id: condominioId,
     };
   }
 }

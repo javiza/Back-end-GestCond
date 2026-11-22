@@ -28,6 +28,18 @@ export class Auditoria {
   @Column({ type: 'varchar', length: 50 })
   tabla_afectada: string;
 
+  @ApiProperty({ example: 1, description: 'Condominio del evento. NULL = evento de plataforma (p. ej. usuarios)', required: false })
+  @Column({ name: 'condominio_id', type: 'int', nullable: true })
+  condominio_id?: number | null;
+
+  @ApiProperty({ example: 12, description: 'ID de la fila afectada en la tabla', required: false })
+  @Column({ name: 'registro_id', type: 'int', nullable: true })
+  registro_id?: number | null;
+
+  @ApiProperty({ description: 'Detalle adicional del evento (JSON)', required: false })
+  @Column({ type: 'jsonb', nullable: true })
+  detalle?: Record<string, unknown> | null;
+
   @ApiProperty({ example: 3, description: 'ID del usuario que realizó la acción', required: false })
   @Column({ type: 'int', nullable: true })
   id_usuario?: number;

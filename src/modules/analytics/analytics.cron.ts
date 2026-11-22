@@ -8,7 +8,8 @@ export class AnalyticsCron {
 
   constructor(private readonly analyticsService: AnalyticsService) {}
 
-  // Ejecuta cada 10 minutos (ajusta CronExpression a tu necesidad)
+  // Ejecuta cada 10 minutos. La vista es global (todos los condominios), así que un único refresco
+  // sirve a todos; el servicio evita solapes y repeticiones seguidas.
   @Cron(CronExpression.EVERY_10_MINUTES)
   async handleRefresh() {
     this.logger.log('Inicio tarea programada: refrescar vista materializada analytics.hechos_ingresos');

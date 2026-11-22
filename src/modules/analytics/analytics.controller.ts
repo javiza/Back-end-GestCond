@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolUsuario } from '../usuarios/usuarios.entity';
+import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Analytics')
 @ApiBearerAuth()
@@ -17,29 +18,29 @@ export class AnalyticsController {
   @Get('ingresos-por-tipo')
   @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({ summary: 'Métricas de ingresos agrupadas por tipo de visita' })
-  ingresosPorTipo(@Query() filtro: FiltroAnalyticsDto) {
-    return this.service.ingresosPorTipoVisita(filtro);
+  ingresosPorTipo(@Query() filtro: FiltroAnalyticsDto, @CondominioId() cid: number) {
+    return this.service.ingresosPorTipoVisita(filtro, cid);
   }
 
   @Get('promedio-estadia')
   @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({ summary: 'Promedio de minutos de estadía por tipo de vehículo' })
-  promedioEstadia(@Query() filtro: FiltroAnalyticsDto) {
-    return this.service.promedioEstadiaPorVehiculo(filtro);
+  promedioEstadia(@Query() filtro: FiltroAnalyticsDto, @CondominioId() cid: number) {
+    return this.service.promedioEstadiaPorVehiculo(filtro, cid);
   }
 
   @Get('ingresos-por-hora')
   @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({ summary: 'Cantidad de ingresos agrupados por hora del día' })
-  ingresosPorHora(@Query() filtro: FiltroAnalyticsDto) {
-    return this.service.ingresosPorHora(filtro);
+  ingresosPorHora(@Query() filtro: FiltroAnalyticsDto, @CondominioId() cid: number) {
+    return this.service.ingresosPorHora(filtro, cid);
   }
 
   @Get('ingresos-diarios')
   @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({ summary: 'Ingresos totales agrupados por fecha (tendencia diaria)' })
-  ingresosDiarios(@Query() filtro: FiltroAnalyticsDto) {
-    return this.service.ingresosDiarios(filtro);
+  ingresosDiarios(@Query() filtro: FiltroAnalyticsDto, @CondominioId() cid: number) {
+    return this.service.ingresosDiarios(filtro, cid);
   }
 
   @Post('refrescar')

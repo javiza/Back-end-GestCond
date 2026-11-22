@@ -1,10 +1,11 @@
-import { Controller, Get, Param, Query, Delete, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, Query, Delete, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { AuditoriaService } from './auditoria.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolUsuario } from '../usuarios/usuarios.entity';
+import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Auditoría')
 @ApiBearerAuth()
@@ -18,25 +19,26 @@ export class AuditoriaController {
   @ApiOperation({ summary: 'Listar todos los registros de auditoría (con filtros opcionales)' })
   @ApiResponse({ status: 200, description: 'Listado de auditorías obtenido exitosamente' })
   findAll(
+    @CondominioId() cid: number,
     @Query('tabla') tabla?: string,
     @Query('desde') desde?: string,
     @Query('hasta') hasta?: string,
   ) {
-    return this.service.findAll({ tabla, desde, hasta });
+    return this.service.findAll(cid, { tabla, desde, hasta });
   }
 
   @Get(':id')
   @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({ summary: 'Obtener un registro de auditoría por ID' })
   @ApiResponse({ status: 200, description: 'Registro encontrado' })
-  findOne(@Param('id') id: number) {
-    return this.service.findOne(id);
+  findOne(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
+    return this.service.findOne(id, cid);
   }
 
   @Delete('limpiar/:fecha')
   @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({ summary: 'Eliminar registros de auditoría anteriores a una fecha' })
-  clear(@Param('fecha') fecha: string) {
-    return this.service.clearOld(fecha);
+  clear(@Param('fecha') fecha: string, @CondominioId() cid: number) {
+    return this.service.clearOld(fecha, cid);
   }
 }

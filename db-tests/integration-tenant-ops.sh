@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Aislamiento entre condominios en turnos, rondas, trabajos, personal interno y empresas contratistas.
+# Aislamiento entre condominios: turnos, rondas, trabajos, personal interno, empresas, analytics, auditoría y revalidación del JWT.
 # BD desechable + backend real + 2 condominios. Requisitos: npm run build; PostgreSQL local.
 #   PGHOST=localhost PGUSER=postgres PGPASSWORD=... ./db-tests/integration-tenant-ops.sh
 set -uo pipefail
@@ -108,5 +108,56 @@ chk "G1 cierra su turno -> 200" 200 "$(req $G1 PUT /turnos/$TU1/cerrar '{"observ
 chk "A1 intenta mover empresa a C2 por el cuerpo (condominio_id) -> sigue en C1" 1 "$(req $A1 PUT /empresas-contratistas/$E1 '{"nombre_empresa":"Emp Uno b","condominio_id":2}' >/dev/null; sql "select condominio_id from empresas_contratistas where id=$E1")"
 chk "A1 intenta mover trabajo a C2 por el cuerpo -> sigue en C1" 1 "$(req $A1 PUT /trabajos/$T1 '{"trabajo_realizado":"Poda b","condominio_id":2}' >/dev/null; sql "select condominio_id from trabajos where id=$T1")"
 chk "A1 intenta mover personal a C2 por el cuerpo -> sigue en C1" 1 "$(req $A1 PUT /personal-interno/$P1 '{"cargo":"Jardinero b","condominio_id":2}' >/dev/null; sql "select condominio_id from personal_interno where id=$P1")"
+echo "== Analytics: cada condominio ve solo lo suyo"
+$P -d "$DB" <<SQL
+INSERT INTO registros_ingreso (condominio_id, nombre, autorizado_por, lugar_destino, tipo_visita, fecha_hora_ingreso, id_guardia) VALUES
+ (1,'V1','Residente','Casa 1','visita',now(),1),(1,'D1','Residente','Casa 2','delivery',now(),1),(2,'V2','Residente','Casa 9','visita',now(),2);
+SQL
+jsum(){ python3 -c 'import json;print(sum(int(r["total"]) for r in json.load(open("/tmp/body_'$$'"))))'; }
+c=$(req $A1 POST /analytics/refrescar); chk "A1 refresca la vista -> 2xx" 1 "$([ "$c" = 200 ] || [ "$c" = 201 ] && echo 1 || echo 0)"
+chk "refrescos seguidos no se repiten (enfriamiento)" 1 "$(req $A2 POST /analytics/refrescar >/dev/null; grep -c 'no hace falta repetirlo' /tmp/body_$$)"
+chk "la vista tiene condominio_id" 1 "$(sql "select count(*) from information_schema.columns c join pg_class k on k.relname='hechos_ingresos' join pg_attribute a on a.attrelid=k.oid and a.attname='condominio_id'" | head -1 | awk '{print ($1>0)?1:0}')"
+chk "A1 ingresos-por-tipo suma 2 (solo C1)" 2 "$(req $A1 GET /analytics/ingresos-por-tipo >/dev/null; jsum)"
+chk "A2 ingresos-por-tipo suma 1 (solo C2)" 1 "$(req $A2 GET /analytics/ingresos-por-tipo >/dev/null; jsum)"
+chk "A1 ingresos-por-hora suma 2" 2 "$(req $A1 GET /analytics/ingresos-por-hora >/dev/null; jsum)"
+chk "A2 ingresos-por-hora suma 1" 1 "$(req $A2 GET /analytics/ingresos-por-hora >/dev/null; jsum)"
+chk "A1 ingresos-diarios suma 2" 2 "$(req $A1 GET /analytics/ingresos-diarios >/dev/null; jsum)"
+chk "A2 ingresos-diarios suma 1" 1 "$(req $A2 GET /analytics/ingresos-diarios >/dev/null; jsum)"
+chk "A1 promedio-estadia -> 200" 200 "$(req $A1 GET /analytics/promedio-estadia)"
+chk "A2 con filtro tipo_visita=delivery: 0 (el delivery es de C1)" 0 "$(req $A2 GET '/analytics/ingresos-por-tipo?tipo_visita=delivery' >/dev/null; jlen)"
+chk "A1 con filtro tipo_visita=delivery: 1 fila" 1 "$(req $A1 GET '/analytics/ingresos-por-tipo?tipo_visita=delivery' >/dev/null; jlen)"
+chk "guardia no accede a analytics -> 403" 403 "$(req $G1 GET /analytics/ingresos-por-tipo)"
+
+echo "== Auditoría: el administrador solo ve su condominio (nunca NULL ni otros)"
+solo(){ python3 -c 'import json;d=json.load(open("/tmp/body_'$$'"));print(len(d)>0 and all(r["condominio_id"]=='$1' for r in d))'; }
+N1=$(sql "select count(*) from auditoria where condominio_id=1"); N2=$(sql "select count(*) from auditoria where condominio_id=2"); NN=$(sql "select count(*) from auditoria where condominio_id is null")
+chk "hay eventos de plataforma (NULL) en la BD para la prueba" 1 "$([ "$NN" -gt 0 ] && echo 1 || echo 0)"
+chk "A1 /auditoria -> 200 y todos los eventos son de C1" "200|True" "$(c=$(req $A1 GET /auditoria); echo "$c|$(solo 1)")"
+chk "A1 ve exactamente los eventos de C1" "$N1" "$(req $A1 GET /auditoria >/dev/null; jlen)"
+chk "A2 /auditoria: todos los eventos son de C2" "True" "$(req $A2 GET /auditoria >/dev/null; solo 2)"
+chk "A2 ve exactamente los eventos de C2" "$N2" "$(req $A2 GET /auditoria >/dev/null; jlen)"
+chk "A2 filtra por tabla dentro de su condominio" "True" "$(req $A2 GET '/auditoria?tabla=empresas' >/dev/null; solo 2)"
+AID1=$(sql "select min(id) from auditoria where condominio_id=1"); AIDN=$(sql "select min(id) from auditoria where condominio_id is null")
+chk "A1 GET evento de C1 -> 200" 200 "$(req $A1 GET /auditoria/$AID1)"
+chk "A2 GET evento de C1 -> 404" 404 "$(req $A2 GET /auditoria/$AID1)"
+chk "A1 GET evento de plataforma (NULL) -> 404" 404 "$(req $A1 GET /auditoria/$AIDN)"
+chk "A2 GET evento de plataforma (NULL) -> 404" 404 "$(req $A2 GET /auditoria/$AIDN)"
+chk "fecha inválida en el filtro -> 400" 400 "$(req $A1 GET '/auditoria?desde=xx&hasta=yy')"
+chk "fecha inválida al limpiar -> 400" 400 "$(req $A1 DELETE /auditoria/limpiar/no-es-fecha)"
+chk "A2 limpia auditoría -> 200" 200 "$(req $A2 DELETE /auditoria/limpiar/2100-01-01)"
+chk "limpiar de A2 no tocó C1 ni plataforma" "$N1|$NN" "$(sql "select (select count(*) from auditoria where condominio_id=1)||'|'||(select count(*) from auditoria where condominio_id is null)")"
+chk "limpiar de A2 sí borró lo de C2" 0 "$(sql "select count(*) from auditoria where condominio_id=2 and fecha < '2100-01-01' and tabla_afectada <> 'auditoria'")"
+chk "guardia no accede a auditoría -> 403" 403 "$(req $G1 GET /auditoria)"
+
+echo "== JWT: condominio y guardia del token se revalidan contra la BD"
+chk "token válido de G1 -> 200" 200 "$(req $G1 GET /turnos)"
+BAD1=$(sign 2 g1@x.cl guardia 2 1); chk "token de G1 que dice ser de C2 (no es miembro) -> 401" 401 "$(req $BAD1 GET /turnos)"
+BAD2=$(sign 1 a1@x.cl administrador 2 null); chk "token de A1 que dice ser de C2 -> 401" 401 "$(req $BAD2 GET /empresas-contratistas)"
+BAD3=$(sign 2 g1@x.cl guardia 1 2); chk "token de G1 con id_guardia ajeno (2) -> 401" 401 "$(req $BAD3 GET /turnos)"
+sql "update usuario_condominio set activo=false where usuario_id=4" >/dev/null
+chk "membresía desactivada: el token de G2 deja de valer -> 401" 401 "$(req $G2 GET /turnos)"
+sql "update guardias set activo=false where id=1" >/dev/null
+chk "guardia dado de baja: el token de G1 deja de valer -> 401" 401 "$(req $G1 GET /turnos)"
+chk "A1 (no afectado) sigue con acceso -> 200" 200 "$(req $A1 GET /turnos)"
 chk "sin errores 500 en el log del servidor" 0 "$(grep -c -E 'Internal Server Error| 500 ' "$LOG")"
 echo "== $ok pasan, $bad fallan"; [ $bad -eq 0 ]

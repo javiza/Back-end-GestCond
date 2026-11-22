@@ -21,16 +21,43 @@ describe('Endurecimiento de seguridad (Fase 0)', () => {
     const payload: any = { sub: 1, email: 'a@b.cl', rol: 'guardia', nombre: 'A' };
 
     it('acepta usuario activo con el mismo rol', async () => {
-      const s = new JwtStrategy(cfg, { findActivoById: async () => ({ id: 1, rol: 'guardia' }) } as any);
+      const s = new JwtStrategy(cfg, { findActivoById: async () => ({ id: 1, rol: 'guardia' }) } as any, {} as any);
       await expect(s.validate(payload)).resolves.toMatchObject({ id: 1, rol: 'guardia' });
     });
     it('rechaza usuario desactivado', async () => {
-      const s = new JwtStrategy(cfg, { findActivoById: async () => null } as any);
+      const s = new JwtStrategy(cfg, { findActivoById: async () => null } as any, {} as any);
       await expect(s.validate(payload)).rejects.toBeInstanceOf(UnauthorizedException);
     });
     it('rechaza si el rol cambió desde que se emitió el token', async () => {
-      const s = new JwtStrategy(cfg, { findActivoById: async () => ({ id: 1, rol: 'locatario' }) } as any);
+      const s = new JwtStrategy(cfg, { findActivoById: async () => ({ id: 1, rol: 'locatario' }) } as any, {} as any);
       await expect(s.validate(payload)).rejects.toBeInstanceOf(UnauthorizedException);
+    });
+
+    describe('revalida condominio y guardia del token', () => {
+      const usuarios: any = { findActivoById: async () => ({ id: 1, rol: 'guardia' }) };
+      const bd = (filas: Record<string, any[]>): any => ({
+        query: jest.fn(async (sql: string) => (sql.includes('usuario_condominio') ? filas.membresia : filas.guardia)),
+      });
+      const conTenant: any = { ...payload, condominio_id: 2, id_guardia: 5 };
+
+      it('acepta si la membresía y el guardia siguen vigentes', async () => {
+        const s = new JwtStrategy(cfg, usuarios, bd({ membresia: [{}], guardia: [{}] }));
+        await expect(s.validate(conTenant)).resolves.toMatchObject({ condominio_id: 2, id_guardia: 5 });
+      });
+      it('rechaza si el usuario ya no es miembro activo del condominio del token', async () => {
+        const s = new JwtStrategy(cfg, usuarios, bd({ membresia: [], guardia: [{}] }));
+        await expect(s.validate(conTenant)).rejects.toBeInstanceOf(UnauthorizedException);
+      });
+      it('rechaza si el guardia fue dado de baja o no es del usuario/condominio', async () => {
+        const s = new JwtStrategy(cfg, usuarios, bd({ membresia: [{}], guardia: [] }));
+        await expect(s.validate(conTenant)).rejects.toBeInstanceOf(UnauthorizedException);
+      });
+      it('sin condominio en el token no consulta membresía', async () => {
+        const db = bd({ membresia: [], guardia: [] });
+        const s = new JwtStrategy(cfg, usuarios, db);
+        await expect(s.validate(payload)).resolves.toMatchObject({ condominio_id: null, id_guardia: null });
+        expect(db.query).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -71,11 +98,17 @@ describe('Endurecimiento de seguridad (Fase 0)', () => {
       new RegistrosGateway(jwt).handleConnection(c);
       expect(c.disconnect).toHaveBeenCalled();
     });
-    it('acepta a un guardia', () => {
+    it('acepta a un guardia y lo une SOLO a la sala de su condominio', () => {
+      const c = mk({ token: jwt.sign({ sub: 1, rol: 'guardia', condominio_id: 7 }) });
+      new RegistrosGateway(jwt).handleConnection(c);
+      expect(c.join).toHaveBeenCalledTimes(1);
+      expect(c.join).toHaveBeenCalledWith('condominio:7');
+      expect(c.disconnect).not.toHaveBeenCalled();
+    });
+    it('desconecta a un guardia sin condominio', () => {
       const c = mk({ token: jwt.sign({ sub: 1, rol: 'guardia' }) });
       new RegistrosGateway(jwt).handleConnection(c);
-      expect(c.join).toHaveBeenCalledWith('general');
-      expect(c.disconnect).not.toHaveBeenCalled();
+      expect(c.disconnect).toHaveBeenCalled();
     });
   });
 });
