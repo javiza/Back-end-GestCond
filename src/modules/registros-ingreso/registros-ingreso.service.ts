@@ -32,13 +32,15 @@ export class RegistrosIngresosService implements OnModuleInit {
   ) {}
 
   // Publica el ingreso para que Spark lo agregue en tiempo real.
-  // Sin datos personales (nombre/RUT): el análisis solo necesita tipo de visita y hora.
+  // Sin datos personales (nombre/RUT): el análisis solo necesita tipo de visita, hora y condominio.
+  // condominio_id es obligatorio: Spark agrupa por condominio y descarta los eventos que no lo traen.
   // Si Kafka falla, el registro ya está guardado: solo se deja una advertencia en el log.
   private publicarIngreso(r: RegistroIngreso) {
     try {
       this.kafka
         .emit(Topics.INGRESO_REGISTRADO, {
           id: r.id,
+          condominio_id: r.condominio_id,
           tipo_visita: r.tipoVisita,
           autorizado_por: r.autorizadoPor,
           lugar_destino: r.lugarDestino,

@@ -36,6 +36,9 @@ LEFT JOIN public.usuarios u ON u.id = g.id_usuario
 LEFT JOIN public.residentes res ON res.id_usuario = u.id
 LEFT JOIN public.casas c ON c.id = res.id_casa;
 CREATE INDEX idx_hechos_fecha ON analytics.hechos_ingresos (fecha_registro);
+-- Forma ORIGINAL (sin condominio_id), igual que hechos_ingresos más arriba: el baseline reproduce el
+-- esquema anterior al modo multi-condominio y la migración VisitasTiempoRealMultiTenant (013) la
+-- actualiza, tanto en bases nuevas como en las que ya tenían datos.
 CREATE TABLE analytics.visitas_tiempo_real (
   tipo_visita VARCHAR(20) NOT NULL, ventana_inicio TIMESTAMP NOT NULL, ventana_fin TIMESTAMP NOT NULL,
   cantidad_ingresos INTEGER NOT NULL, actualizado_en TIMESTAMP NOT NULL DEFAULT (NOW() AT TIME ZONE 'America/Santiago'),
