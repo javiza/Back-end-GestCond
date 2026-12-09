@@ -364,38 +364,8 @@ export class SuscripcionService {
     if (!f) throw new NotFoundException('Suscripción no encontrada.');
 
     // 1) conciliar pendientes
-    const pendientes = await this.dataSource.query(
-      `SELECT id, referencia_externa, creado_hace_min FROM (
-         SELECT id, referencia_externa,
-                EXTRACT(EPOCH FROM (NOW() - fecha_creacion))/60 AS creado_hace_min
-           FROM pagos WHERE suscripcion_id = $1 AND estado = 'PENDIENTE' AND proveedor = 'FLOW'
-       ) t`,
-      [suscripcionId],
-    );
-    for (const p of pendientes) {
-      try {
-        const st = await this.flow.estadoPagoPorOrden(p.referencia_externa);
-        if (st.status === 1) {
-          await this.aplicarPagoExitoso(f, p.id, st, !!opts.manual);
-          return { estado: 'PAGADO' };
-        }
-        if (st.status === 2 || st.status === 4) {
-          await this.marcarPago(p.id, 'FALLIDO');
-        } else {
-          return { estado: 'PENDIENTE', mensaje: 'Hay un cobro en proceso.' };
-        }
-      } catch (e) {
-        if (
-          e instanceof FlowError &&
-          e.http &&
-          Number(p.creado_hace_min) > 10
-        ) {
-          await this.marcarPago(p.id, 'ANULADO'); // Flow no conoce la orden: nunca se cobró
-        } else {
-          return { estado: 'PENDIENTE', mensaje: 'Hay un cobro en proceso.' };
-        }
-      }
-    }
+    const previo = await this.conciliarPendientes(f, !!opts.manual);
+    if (previo) return previo;
     f = (await this.filaPorId(suscripcionId))!;
 
     // 2) cobro nuevo
@@ -464,6 +434,49 @@ export class SuscripcionService {
       return { estado: 'RECHAZADO', mensaje: 'La tarjeta fue rechazada.' };
     }
     return { estado: 'PENDIENTE' };
+  }
+
+  /**
+   * Resuelve contra Flow los cobros que quedaron sin respuesta. Devuelve un resultado si alguno
+   * resultó pagado o sigue en proceso; null si no queda nada pendiente.
+   */
+  private async conciliarPendientes(
+    f: FilaSuscripcion,
+    manual: boolean,
+  ): Promise<ResultadoCobro | null> {
+    const pendientes = await this.dataSource.query(
+      `SELECT id, referencia_externa, creado_hace_min FROM (
+         SELECT id, referencia_externa,
+                EXTRACT(EPOCH FROM (NOW() - fecha_creacion))/60 AS creado_hace_min
+           FROM pagos WHERE suscripcion_id = $1 AND estado = 'PENDIENTE' AND proveedor = 'FLOW'
+       ) t`,
+      [f.id],
+    );
+    for (const p of pendientes) {
+      try {
+        const st = await this.flow.estadoPagoPorOrden(p.referencia_externa);
+        if (st.status === 1) {
+          await this.aplicarPagoExitoso(f, p.id, st, manual);
+          return { estado: 'PAGADO' };
+        }
+        if (st.status === 2 || st.status === 4) {
+          await this.marcarPago(p.id, 'FALLIDO');
+        } else {
+          return { estado: 'PENDIENTE', mensaje: 'Hay un cobro en proceso.' };
+        }
+      } catch (e) {
+        if (
+          e instanceof FlowError &&
+          e.http &&
+          Number(p.creado_hace_min) > 10
+        ) {
+          await this.marcarPago(p.id, 'ANULADO'); // Flow no conoce la orden: nunca se cobró
+        } else {
+          return { estado: 'PENDIENTE', mensaje: 'Hay un cobro en proceso.' };
+        }
+      }
+    }
+    return null;
   }
 
   private async marcarPago(id: number, estado: 'FALLIDO' | 'ANULADO') {
@@ -599,7 +612,13 @@ export class SuscripcionService {
       if (!tieneTarjeta(f))
         return cerrar('EXPIRED', 'Prueba terminada sin tarjeta');
     }
-    if (f.estado === 'ACTIVE' && f.cancelar_al_fin_periodo) {
+    // También con pago atrasado: quien canceló no recibe nuevos cobros.
+    if (
+      (f.estado === 'ACTIVE' || f.estado === 'PAST_DUE') &&
+      f.cancelar_al_fin_periodo
+    ) {
+      // un cobro anterior sin respuesta pudo haberse pagado: se resuelve antes de cerrar
+      if (await this.conciliarPendientes(f, false)) return;
       return cerrar(
         'CANCELLED',
         'Cancelada por el administrador al fin del periodo',

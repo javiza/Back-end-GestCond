@@ -71,6 +71,44 @@ describe('Cobros: elección de plan y cancelación', () => {
   });
 });
 
+describe('Cobros: cancelada con pago atrasado', () => {
+  const atrasada = {
+    estado: 'PAST_DUE',
+    cancelar_al_fin_periodo: true,
+    tarjeta_registrada_en: Date.now(),
+    intentos_cobro: 1,
+  };
+
+  it('no vuelve a cobrar y queda CANCELLED', async () => {
+    const { svc, flow, sentencias } = montar(atrasada);
+    await (svc as any).procesarUna(1);
+    expect(flow.cobrar).not.toHaveBeenCalled();
+    const cierre = sentencias.find((s) =>
+      s.sql.includes('cancelada_en = NOW()'),
+    );
+    expect(cierre?.params[1]).toBe('CANCELLED');
+  });
+
+  it('si había un cobro sin respuesta que sí se pagó, lo registra y no cierra', async () => {
+    const { svc, flow, sentencias } = montar(atrasada);
+    const ds = (svc as any).dataSource;
+    const original = ds.query;
+    ds.query = async (sql: string, params: any[]) =>
+      sql.includes("estado = 'PENDIENTE' AND proveedor")
+        ? [{ id: 9, referencia_externa: 'o1', creado_hace_min: 60 }]
+        : original(sql, params);
+    flow.estadoPagoPorOrden = async () => ({ status: 1, flowOrder: 1 });
+    await (svc as any).procesarUna(1);
+    expect(flow.cobrar).not.toHaveBeenCalled();
+    expect(
+      sentencias.some((s) => s.sql.includes("SET estado = 'ACTIVE'")),
+    ).toBe(true);
+    expect(sentencias.some((s) => s.sql.includes('cancelada_en = NOW()'))).toBe(
+      false,
+    );
+  });
+});
+
 describe('CSRF y retorno de Flow', () => {
   const probar = (path: string) => {
     const next = jest.fn();

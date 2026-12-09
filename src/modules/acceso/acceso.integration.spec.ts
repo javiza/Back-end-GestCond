@@ -127,14 +127,31 @@ describeDb(
         ds.getRepository(AutorizacionQR),
         ds.getRepository(Usuario),
         { emit: jest.fn() } as any,
-        {} as any,
+        {
+          // Como el servicio real: validar el QR deja guardado el ingreso.
+          exigirTurnoActivo: async () => undefined,
+          registrarIngresoQr: async (d: any, cid: number) =>
+            ds.query(
+              `INSERT INTO registros_ingreso (nombre, autorizado_por, lugar_destino, tipo_visita, fecha_hora_ingreso, id_guardia, condominio_id, id_autorizacion_qr)
+               VALUES ($1,$2,$3,$4, now(), $5, $6, $7) RETURNING id`,
+              [
+                d.personas[0].nombre,
+                d.autorizadoPor ?? 'QR',
+                d.lugarDestino ?? 'No especificado',
+                d.tipoVisita,
+                d.idGuardia,
+                cid,
+                d.idAutorizacion,
+              ],
+            ),
+        } as any,
       );
       const registros: any = {
         create: async (dto: any, idGuardia: number, cid: number, opts: any) => {
           expect(opts).toEqual({ viaSolicitud: true });
           const r = await ds.query(
-            `INSERT INTO registros_ingreso (nombre, autorizado_por, lugar_destino, tipo_visita, fecha_hora_ingreso, id_guardia, condominio_id)
-           VALUES ($1,$2,$3,$4, now(), $5, $6) RETURNING id`,
+            `INSERT INTO registros_ingreso (nombre, autorizado_por, lugar_destino, tipo_visita, fecha_hora_ingreso, id_guardia, condominio_id, id_autorizacion_qr)
+           VALUES ($1,$2,$3,$4, now(), $5, $6, $7) RETURNING id`,
             [
               dto.nombre ?? null,
               dto.autorizado_por,
@@ -142,6 +159,7 @@ describeDb(
               dto.tipo_visita,
               idGuardia,
               cid,
+              dto.id_autorizacion_qr ?? null,
             ],
           );
           return { id: r[0].id };
@@ -721,6 +739,20 @@ describeDb(
           nueva(A, guardiaA, casaA, { codigo_qr: `QR-T${sufijo}` }),
         ).rejects.toThrow(/ya fue utilizado/);
         await svc.confirmarIngreso(A, guardiaA, v.id);
+        // un solo ingreso: el que se guardó al validar el QR queda ligado a la solicitud
+        const [solicitud] = await ds.query(
+          `SELECT id_registro_ingreso AS ligado FROM solicitudes_acceso WHERE id = $1`,
+          [v.id],
+        );
+        expect(
+          (
+            await ds.query(
+              `SELECT count(*)::int AS n FROM registros_ingreso WHERE id_autorizacion_qr = $1`,
+              [qr.id],
+            )
+          )[0].n,
+        ).toBe(1);
+        expect(solicitud.ligado).not.toBeNull();
       });
 
       it('un QR de la casa A no autoriza el ingreso a otra casa del mismo condominio', async () => {

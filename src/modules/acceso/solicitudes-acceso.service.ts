@@ -943,22 +943,32 @@ export class SolicitudesAccesoService {
     if (!claim.length)
       throw new ConflictException('El ingreso ya fue registrado.');
     try {
-      const reg = await this.registros.create(
-        {
-          nombre: s.nombre_visita ?? undefined,
-          rut: s.rut ?? undefined,
-          patente: s.patente ?? undefined,
-          tipo_vehiculo: s.tipo_vehiculo ?? undefined,
-          autorizado_por:
-            s.autorizado_por_texto ?? 'Procedimiento de contingencia',
-          lugar_destino: s.lugar_destino,
-          tipo_visita: s.tipo_visita as any,
-          id_autorizacion_qr: s.id_autorizacion_qr ?? undefined,
-        },
-        user.id_guardia,
-        cid,
-        { viaSolicitud: true },
-      );
+      // Con QR anticipado el ingreso ya se guardó al validar el código: se liga, no se duplica.
+      const [previo] = s.id_autorizacion_qr
+        ? await this.ds.query(
+            `SELECT id FROM registros_ingreso
+              WHERE id_autorizacion_qr = $1 AND condominio_id = $2 ORDER BY id LIMIT 1`,
+            [s.id_autorizacion_qr, cid],
+          )
+        : [];
+      const reg =
+        previo ??
+        (await this.registros.create(
+          {
+            nombre: s.nombre_visita ?? undefined,
+            rut: s.rut ?? undefined,
+            patente: s.patente ?? undefined,
+            tipo_vehiculo: s.tipo_vehiculo ?? undefined,
+            autorizado_por:
+              s.autorizado_por_texto ?? 'Procedimiento de contingencia',
+            lugar_destino: s.lugar_destino,
+            tipo_visita: s.tipo_visita as any,
+            id_autorizacion_qr: s.id_autorizacion_qr ?? undefined,
+          },
+          user.id_guardia,
+          cid,
+          { viaSolicitud: true },
+        ));
       await this.ds.query(
         `UPDATE solicitudes_acceso SET id_registro_ingreso = $3 WHERE id = $1 AND condominio_id = $2`,
         [id, cid, reg.id],
