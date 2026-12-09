@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsuariosModule } from './modules/usuarios/usuarios.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -8,6 +9,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { VehiculosModule } from './modules/vehiculo/vehiculo.module';
 import { RondasModule } from './modules/ronda/ronda.module';
 import { CasasModule } from './modules/casas/casas.module';
+import { ReportesModule } from './modules/reportes/reportes.module';
 import { RegistrosIngresosModule } from './modules/registros-ingreso/registros-ingreso.module';
 import { PersonalInternoModule } from './modules/personal-interno/personal-interno.module';
 import { EmpresasContratistasModule } from './modules/empresas-contratistas/empresas-contratistas.module';
@@ -20,12 +22,14 @@ import { TrabajosModule } from './modules/trabajos/trabajos.module';
 import { AuditoriaModule } from './modules/auditoria/auditoria.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { RegistroIngresosAdminModule } from './modules/registro-ingresos-admin/registro-ingresos-admin.module';
-import { KeepAliveService } from './common/keepalive.service';
-import { HealthController } from './common/health/health.controller';
-import { HealthService } from './common/health/health.service';
 import { HealthModule } from './common/health/health.module';
 import { FamiliaresModule } from './modules/familiares/familiares.module';
 import { SesionesModule } from './modules/sesiones/sesiones.module';
+import { AccesoModule } from './modules/acceso/acceso.module';
+import { SuscripcionModule } from './modules/suscripcion/suscripcion.module';
+import { ComunicacionesModule } from './modules/comunicaciones/comunicaciones.module';
+import { CuentaModule } from './modules/cuenta/cuenta.module';
+import { TerminologiaModule } from './modules/terminologia/terminologia.module';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
@@ -47,7 +51,6 @@ import { SesionesModule } from './modules/sesiones/sesiones.module';
         database: configService.get<string>('DB_DATABASE'),
         autoLoadEntities: true,
         synchronize: false,
-       
 
         //  Evita caídas y mejora reconexión con Render
         retryAttempts: 15,
@@ -61,12 +64,16 @@ import { SesionesModule } from './modules/sesiones/sesiones.module';
             ? false
             : {
                 rejectUnauthorized:
-                  configService.get<string>('DB_SSL_REJECT_UNAUTHORIZED') === 'true',
+                  configService.get<string>('DB_SSL_REJECT_UNAUTHORIZED') ===
+                  'true',
               },
 
         logging: false,
       }),
     }),
+
+    // Límite de peticiones global; los endpoints sensibles lo ajustan con @Throttle (ver auth.controller).
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
 
     KafkaModule,
 
@@ -77,6 +84,7 @@ import { SesionesModule } from './modules/sesiones/sesiones.module';
     VehiculosModule,
     RondasModule,
     CasasModule,
+    ReportesModule,
     RegistrosIngresosModule,
     PersonalInternoModule,
     EmpresasContratistasModule,
@@ -86,11 +94,14 @@ import { SesionesModule } from './modules/sesiones/sesiones.module';
     ResidentesModule,
     TurnosModule,
     RegistroIngresosAdminModule,
-     HealthModule,
-     FamiliaresModule,
+    HealthModule,
+    FamiliaresModule,
     SesionesModule,
+    AccesoModule,
+    SuscripcionModule,
+    ComunicacionesModule,
+    CuentaModule,
+    TerminologiaModule,
   ],
-  
-
 })
 export class AppModule {}

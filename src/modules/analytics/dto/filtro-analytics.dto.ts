@@ -1,8 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsOptional, IsString, IsDateString } from 'class-validator';
 
-
- //DTO de filtros para reportes analíticos.
+//DTO de filtros para reportes analíticos.
 
 export class FiltroAnalyticsDto {
   @ApiProperty({ example: '2025-10-01', required: false })

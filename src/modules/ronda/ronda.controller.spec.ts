@@ -2,7 +2,6 @@ import { RondasService } from './ronda.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { RondasController } from './ronda.controller';
 
-
 describe('RondaController', () => {
   let controller: RondasController;
 
@@ -10,7 +9,9 @@ describe('RondaController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [RondasController],
       providers: [RondasService],
-    }).compile();
+    })
+      .useMocker(() => ({})) // dependencias simuladas: la prueba solo verifica que la clase se instancia
+      .compile();
 
     controller = module.get<RondasController>(RondasController);
   });

@@ -9,7 +9,9 @@ describe('TurnosController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [TurnosController],
       providers: [TurnosService],
-    }).compile();
+    })
+      .useMocker(() => ({})) // dependencias simuladas: la prueba solo verifica que la clase se instancia
+      .compile();
 
     controller = module.get<TurnosController>(TurnosController);
   });

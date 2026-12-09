@@ -12,8 +12,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { UsuariosService } from '../usuarios/usuarios.service';
 import { LoginDto } from './dto/login.dto';
-import { RolUsuario, Usuario } from '../usuarios/usuarios.entity';
-import { Guardia } from '../guardias/guardia.entity';
+import { RolUsuario, Usuario } from '../usuarios/entities/usuarios.entity';
 import { ESTADOS_CONDOMINIO_BLOQUEADOS } from '../../common/tenant/membresia';
 
 // Hash descartable (mismo costo que los reales, 10) para comparar cuando el correo no existe o el
@@ -35,7 +34,10 @@ export class AuthService {
       const user = await this.usuariosService.findByEmail(email);
 
       // Siempre se ejecuta un bcrypt.compare, exista o no el usuario.
-      const passwordValid = await bcrypt.compare(password, user?.password ?? HASH_SENUELO);
+      const passwordValid = await bcrypt.compare(
+        password,
+        user?.password ?? HASH_SENUELO,
+      );
 
       if (!user || !user.activo || !passwordValid) {
         throw new UnauthorizedException('Credenciales inválidas');
@@ -54,11 +56,14 @@ export class AuthService {
     let idGuardia: number | null = null;
     let nombreGuardia: string | null = null;
     let condominioId: number | null = null;
+    let condominioNombre: string | null = null;
 
     // Estas consultas ya no se tragan los errores: si fallan, el login falla (500) en vez de emitir
     // un token sin condominio o sin guardia que luego se comporta de forma confusa.
     try {
-      const guardia = await this.usuariosService.findGuardiaByUsuarioId(user.id);
+      const guardia = await this.usuariosService.findGuardiaByUsuarioId(
+        user.id,
+      );
       if (guardia) {
         idGuardia = guardia.id;
         nombreGuardia = guardia.nombre;
@@ -67,7 +72,8 @@ export class AuthService {
       // Condominio principal (el super_admin no tiene membresía: queda en null a propósito).
       if (user.rol !== RolUsuario.SUPER_ADMIN) {
         const rows = await this.dataSource?.query(
-          `SELECT uc.condominio_id FROM usuario_condominio uc
+          `SELECT uc.condominio_id, c.nombre AS condominio_nombre
+             FROM usuario_condominio uc
              JOIN condominios c ON c.id = uc.condominio_id
             WHERE uc.usuario_id = $1 AND uc.activo = TRUE
               AND c.estado <> ALL($2::text[])
@@ -75,14 +81,20 @@ export class AuthService {
           [user.id, ESTADOS_CONDOMINIO_BLOQUEADOS],
         );
         condominioId = rows?.[0]?.condominio_id ?? null;
+        condominioNombre = rows?.[0]?.condominio_nombre ?? null;
       }
     } catch (error) {
-      this.logger.error(`Login: no se pudo resolver guardia/condominio del usuario ${user.id}`, (error as Error)?.stack);
+      this.logger.error(
+        `Login: no se pudo resolver guardia/condominio del usuario ${user.id}`,
+        (error as Error)?.stack,
+      );
       throw new InternalServerErrorException('Error al iniciar sesión');
     }
 
     if (user.rol !== RolUsuario.SUPER_ADMIN && condominioId === null) {
-      throw new ForbiddenException('Tu usuario no tiene un condominio habilitado asignado');
+      throw new ForbiddenException(
+        'Tu usuario no tiene un condominio habilitado asignado',
+      );
     }
 
     const payload = {
@@ -109,11 +121,35 @@ export class AuthService {
         email: user.email,
         rol: user.rol,
         condominio_id: condominioId,
+        condominio_nombre: condominioNombre,
       },
     };
   }
 
-  async verifyToken(token: string) {
+  /**
+   * Perfil para el encabezado de la app: lo que trae el token más el nombre del condominio.
+   * Sirve también a las sesiones iniciadas antes de que el login devolviera ese nombre.
+   */
+  async getPerfil(reqUser: any) {
+    let condominioNombre: string | null = null;
+    const condominioId = reqUser?.condominio_id ?? reqUser?.condominioId;
+    if (condominioId) {
+      try {
+        const rows = await this.dataSource?.query(
+          `SELECT nombre FROM condominios WHERE id = $1`,
+          [condominioId],
+        );
+        condominioNombre = rows?.[0]?.nombre ?? null;
+      } catch (error) {
+        this.logger.warn(
+          `Perfil: no se pudo leer el nombre del condominio ${condominioId}: ${(error as Error)?.message}`,
+        );
+      }
+    }
+    return { ...reqUser, condominio_nombre: condominioNombre };
+  }
+
+  verifyToken(token: string) {
     try {
       return this.jwtService.verify(token);
     } catch {

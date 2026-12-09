@@ -4,7 +4,6 @@ import {
   IsString,
   IsEmail,
   Matches,
-  Length,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -12,7 +11,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export class CreateEmpresaContratistaDto {
   @ApiProperty({
     example: 'Juan Sepúlveda',
-    description: 'Nombre completo del encargado principal de la empresa contratista',
+    description:
+      'Nombre completo del encargado principal de la empresa contratista',
   })
   @IsNotEmpty({ message: 'El nombre del encargado es obligatorio' })
   @IsString()
@@ -26,7 +26,7 @@ export class CreateEmpresaContratistaDto {
   @IsString()
   nombre_empresa: string;
 
-   @ApiProperty({
+  @ApiProperty({
     example: '12345678-9',
     description: 'RUT chileno válido con guion',
   })
@@ -35,7 +35,6 @@ export class CreateEmpresaContratistaDto {
     message: 'El RUT debe tener un formato válido (ejemplo: 12345678-9).',
   })
   rut: string;
-
 
   @ApiPropertyOptional({
     example: 'Construcción y mantenimiento',
@@ -51,7 +50,8 @@ export class CreateEmpresaContratistaDto {
   })
   @IsOptional()
   @Matches(/^\+?\d{8,15}$/, {
-    message: 'El teléfono debe tener entre 8 y 15 dígitos, con o sin prefijo +56',
+    message:
+      'El teléfono debe tener entre 8 y 15 dígitos, con o sin prefijo +56',
   })
   telefono?: string;
 

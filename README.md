@@ -1,100 +1,88 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Sentri · Backend
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API multi-condominio para control de accesos (NestJS 11 + TypeORM + PostgreSQL).
+Gestiona residentes, familiares, vehículos, guardias, turnos, rondas, trabajos,
+autorizaciones por QR y registros de ingreso, con aislamiento por condominio.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Requisitos
 
-## Description
+- Node.js 20+
+- PostgreSQL 14+
+- (Opcional) Kafka, si se activa `USE_KAFKA=true` (el backend solo publica eventos; los consume `spark/`)
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
+## Puesta en marcha
 
 ```bash
-$ npm install
+cp .env.example .env      # completar valores; JWT_SECRET >= 32 caracteres (openssl rand -hex 48)
+npm ci
+npm run migration:run     # o dejar RUN_MIGRATIONS=true para que corran al iniciar
+npm run seed:superadmin   # crea el super admin de plataforma
+npm run start:dev
 ```
 
-## Compile and run the project
+Nunca subas `.env` a git ni lo incluyas en zips.
+
+## Scripts
+
+| Script | Descripción |
+| --- | --- |
+| `npm run start:dev` | Desarrollo con recarga |
+| `npm run build` / `start:prod` | Compilar y ejecutar `dist/` |
+| `npm test` | Pruebas unitarias |
+| `npm run test:e2e` | Pruebas e2e (`test/`) |
+| `npm run lint` | Lint sin modificar archivos (`lint:fix` aplica correcciones) |
+| `npm run migration:run` / `migration:revert` | Migraciones |
+| `npm run migration:contract:run` | Migración "contract" (ejecutar al final, cuando todo lo demás esté migrado) |
+| `npm run seed:usuarios` / `seed:superadmin` | Datos iniciales (requieren variables `SEED_*` / `SUPERADMIN_*`) |
+
+## Estructura
+
+```
+src/
+  modules/                 Un módulo por dominio (auth, usuarios, turnos, ronda, trabajos, autorizacion_qr, ...)
+    <modulo>/              controller, service, module, entities/, dto/ y sus *.spec.ts
+  database/
+    migrations/            Migraciones expand (numeradas)
+    migrations-contract/   Migraciones contract (se corren al final)
+    helpers/               Utilidades para migraciones
+    seeds/                 Datos iniciales (usuarios, superadmin)
+    run-migrations.ts      Migraciones automáticas al arrancar
+  kafka/                   Productor de eventos (topics en kafka/topics.ts)
+  common/                  filters, health, tenant, validators, utils (zona horaria)
+db-tests/                  Prueba de migraciones sobre una BD desechable (db-tests/run.sh)
+scripts/                   Backup/restore, bootstrap local y scripts SQL (scripts/sql/)
+docs/                      Documentación (contingencia de acceso)
+test/                      Pruebas e2e
+```
+
+## Seguridad
+
+- Cada petición se resuelve dentro del condominio del token; el `condominio_id` nunca viene del cliente.
+- El JWT lleva `token_version`: al subirla, todas las sesiones se invalidan.
+- `ValidationPipe` con `whitelist` y `forbidNonWhitelisted`: los campos no declarados se rechazan.
+- Swagger solo se expone con `SWAGGER_ENABLED=true`.
+- Los códigos QR los genera el servidor (aleatorios); un QR ya usado responde `409`.
+
+## Pruebas de migraciones
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+npm run build
+PGHOST=localhost PGUSER=postgres ./db-tests/run.sh   # usa una BD desechable, nunca producción
 ```
 
-## Run tests
+## Sesión en cookie `httpOnly`
 
-```bash
-# unit tests
-$ npm run test
+El token de sesión ya no se entrega al JavaScript de la web: el servidor lo fija en la cookie `sentri_session`
+(`httpOnly`, `Secure` en producción) y el navegador la envía solo. El front usa `withCredentials`.
 
-# e2e tests
-$ npm run test:e2e
+- `POST /auth/login`, `/auth/registro-condominio`, `PATCH /cuenta` y `PUT /cuenta/password` fijan la cookie y responden con `expira_en` (ms epoch) en lugar de `access_token`.
+- `POST /auth/logout` borra la cookie.
+- Clientes nativos (Capacitor) envían `x-auth-mode: bearer`: reciben `access_token` en el cuerpo y lo usan como `Authorization: Bearer` (sin cookie).
+- `JwtStrategy` y el handshake de WebSocket leen primero la cookie y, si no hay, el `Authorization: Bearer`.
+- **CSRF:** una escritura (POST/PUT/PATCH/DELETE) que llega con la cookie y sin `Authorization` debe venir de un origen de `CORS_ORIGINS`; si no, 403.
 
-# test coverage
-$ npm run test:cov
-```
+Variables (documentadas en `.env.example`): `COOKIE_SECURE` (por defecto `true` si `NODE_ENV=production`), `COOKIE_SAMESITE` (`lax|strict|none`; por defecto `none` con Secure y `lax` sin él), `COOKIE_DOMAIN`. Al arrancar, el servidor imprime la configuración efectiva y avisa si es riesgosa (Secure apagado en producción, SameSite=None, orígenes http no locales).
 
-## Deployment
+App nativa: el token se guarda en el Keychain (iOS) / Keystore (Android) con `@aparajita/capacitor-secure-storage`, no en `localStorage`. Tras actualizar el front, ejecuta `npx cap sync` para instalar el plugin nativo.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
-# backe-end-Gestad
-# Back-end-GestCond
+**Importante en producción:** si el front y la API están en dominios distintos (p. ej. dos subdominios de `onrender.com`, que cuentan como sitios distintos), la cookie es de terceros y Safari/Brave pueden bloquearla. Lo recomendable es que ambos cuelguen de un mismo dominio propio (`app.midominio.cl` y `api.midominio.cl`) y fijar `COOKIE_SAMESITE=lax` y `COOKIE_DOMAIN=.midominio.cl`.

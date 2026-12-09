@@ -1,4 +1,8 @@
-import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { FiltroAnalyticsDto } from './dto/filtro-analytics.dto';
 
@@ -16,7 +20,10 @@ export class AnalyticsService {
    * La vista materializada contiene TODOS los condominios: cada consulta lleva siempre
    * "condominio_id = $1" (el del token). Los filtros opcionales se numeran a partir de $2.
    */
-  private buildWhereAndParams(filtro: FiltroAnalyticsDto, condominioId: number) {
+  private buildWhereAndParams(
+    filtro: FiltroAnalyticsDto,
+    condominioId: number,
+  ) {
     const clauses: string[] = [];
     const params: any[] = [condominioId];
 
@@ -42,7 +49,10 @@ export class AnalyticsService {
   }
 
   // Total de ingresos agrupados por tipo de visita
-  async ingresosPorTipoVisita(filtro: FiltroAnalyticsDto, condominioId: number) {
+  async ingresosPorTipoVisita(
+    filtro: FiltroAnalyticsDto,
+    condominioId: number,
+  ) {
     try {
       const { where, params } = this.buildWhereAndParams(filtro, condominioId);
 
@@ -57,12 +67,17 @@ export class AnalyticsService {
       return await this.dataSource.query(query, params);
     } catch (error) {
       this.logger.error('ingresosPorTipoVisita error', (error as Error)?.stack);
-      throw new InternalServerErrorException('Error al obtener métricas por tipo de visita');
+      throw new InternalServerErrorException(
+        'Error al obtener métricas por tipo de visita',
+      );
     }
   }
 
   // Promedio de minutos de estadía por tipo de vehículo
-  async promedioEstadiaPorVehiculo(filtro: FiltroAnalyticsDto, condominioId: number) {
+  async promedioEstadiaPorVehiculo(
+    filtro: FiltroAnalyticsDto,
+    condominioId: number,
+  ) {
     try {
       const { where, params } = this.buildWhereAndParams(filtro, condominioId);
 
@@ -76,8 +91,13 @@ export class AnalyticsService {
 
       return await this.dataSource.query(query, params);
     } catch (error) {
-      this.logger.error('promedioEstadiaPorVehiculo error', (error as Error)?.stack);
-      throw new InternalServerErrorException('Error al obtener promedio de estadía');
+      this.logger.error(
+        'promedioEstadiaPorVehiculo error',
+        (error as Error)?.stack,
+      );
+      throw new InternalServerErrorException(
+        'Error al obtener promedio de estadía',
+      );
     }
   }
 
@@ -97,7 +117,9 @@ export class AnalyticsService {
       return await this.dataSource.query(query, params);
     } catch (error) {
       this.logger.error('ingresosPorHora error', (error as Error)?.stack);
-      throw new InternalServerErrorException('Error al obtener ingresos por hora');
+      throw new InternalServerErrorException(
+        'Error al obtener ingresos por hora',
+      );
     }
   }
 
@@ -117,7 +139,9 @@ export class AnalyticsService {
       return await this.dataSource.query(query, params);
     } catch (error) {
       this.logger.error('ingresosDiarios error', (error as Error)?.stack);
-      throw new InternalServerErrorException('Error al obtener ingresos diarios');
+      throw new InternalServerErrorException(
+        'Error al obtener ingresos diarios',
+      );
     }
   }
 
@@ -132,7 +156,9 @@ export class AnalyticsService {
 
     const hace = Date.now() - this.ultimoRefresco;
     if (hace < AnalyticsService.ENFRIAMIENTO_MS) {
-      return { message: `La vista se refrescó hace ${Math.round(hace / 1000)} s; no hace falta repetirlo.` };
+      return {
+        message: `La vista se refrescó hace ${Math.round(hace / 1000)} s; no hace falta repetirlo.`,
+      };
     }
 
     this.refrescando = this.ejecutarRefresco().finally(() => {
@@ -158,13 +184,19 @@ export class AnalyticsService {
         };
       } catch (err: any) {
         if (concurrente) {
-          this.logger.warn(`REFRESH CONCURRENTLY falló, se reintenta sin CONCURRENTLY: ${err?.message ?? err}`);
+          this.logger.warn(
+            `REFRESH CONCURRENTLY falló, se reintenta sin CONCURRENTLY: ${err?.message ?? err}`,
+          );
           continue;
         }
         this.logger.error('refrescarVista error final', err?.stack);
-        throw new InternalServerErrorException('Error al refrescar la vista materializada');
+        throw new InternalServerErrorException(
+          'Error al refrescar la vista materializada',
+        );
       }
     }
-    throw new InternalServerErrorException('Error al refrescar la vista materializada');
+    throw new InternalServerErrorException(
+      'Error al refrescar la vista materializada',
+    );
   }
 }

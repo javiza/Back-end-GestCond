@@ -11,20 +11,16 @@ import {
   HttpCode,
   HttpStatus,
   Request,
+  Query,
 } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
-  ApiBearerAuth,
-} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { RondasService } from './ronda.service';
 import { CreateRondaDto } from './dto/create-ronda.dto';
 import { UpdateRondaDto } from './dto/update-ronda.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
-import { RolUsuario } from '../usuarios/usuarios.entity';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolUsuario } from '../usuarios/entities/usuarios.entity';
 import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Rondas')
@@ -36,8 +32,8 @@ export class RondasController {
 
   @Get()
   @Roles(RolUsuario.GUARDIA, RolUsuario.ADMINISTRADOR)
-  findAll(@CondominioId() cid: number) {
-    return this.service.findAll(cid);
+  findAll(@CondominioId() cid: number, @Query('id_turno') idTurno?: string) {
+    return this.service.findAll(cid, Number(idTurno) || undefined);
   }
 
   @Get(':id')
@@ -48,7 +44,11 @@ export class RondasController {
 
   @Post()
   @Roles(RolUsuario.GUARDIA)
-  create(@Body() dto: CreateRondaDto, @Request() req, @CondominioId() cid: number) {
+  create(
+    @Body() dto: CreateRondaDto,
+    @Request() req,
+    @CondominioId() cid: number,
+  ) {
     return this.service.create(dto, cid, req.user?.id_guardia ?? null);
   }
 

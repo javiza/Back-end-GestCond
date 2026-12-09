@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { EmpresaContratista } from './empresa-contratista.entity';
+import { EmpresaContratista } from './entities/empresa-contratista.entity';
 import { EmpresasContratistasService } from './empresas-contratistas.service';
 import { EmpresasContratistasController } from './empresas-contratistas.controller';
 

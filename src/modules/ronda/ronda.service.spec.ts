@@ -1,15 +1,17 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { RondaService } from './ronda.service';
+import { RondasService } from './ronda.service';
 
-describe('RondaService', () => {
-  let service: RondaService;
+describe('RondasService', () => {
+  let service: RondasService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [RondaService],
-    }).compile();
+      providers: [RondasService],
+    })
+      .useMocker(() => ({})) // dependencias simuladas: la prueba solo verifica que la clase se instancia
+      .compile();
 
-    service = module.get<RondaService>(RondaService);
+    service = module.get<RondasService>(RondasService);
   });
 
   it('should be defined', () => {

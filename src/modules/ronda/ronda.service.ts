@@ -1,10 +1,15 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
-import { Ronda } from './ronda.entity';
+import { Ronda } from './entities/ronda.entity';
 import { CreateRondaDto } from './dto/create-ronda.dto';
 import { UpdateRondaDto } from './dto/update-ronda.dto';
-import { Turno } from '../turnos/turno.entity';
+import { Turno } from '../turnos/entities/turno.entity';
+import { turnoComoRondero } from '../turnos/guardia-ronda';
 
 @Injectable()
 export class RondasService {
@@ -17,10 +22,13 @@ export class RondasService {
   ) {}
 
   // Listar las rondas del condominio con el turno y guardia asociados
-  findAll(condominioId: number) {
+  findAll(condominioId: number, idTurno?: number) {
     return this.repo.find({
-      where: { condominio_id: condominioId },
-      relations: ['turno', 'turno.guardia'],
+      where: {
+        condominio_id: condominioId,
+        ...(idTurno ? { turno: { id: idTurno } } : {}),
+      },
+      relations: ['turno', 'turno.guardia', 'guardia'],
       order: { fecha_hora_inicio: 'DESC' },
     });
   }
@@ -29,36 +37,81 @@ export class RondasService {
   async findOne(id: number, condominioId: number) {
     const ronda = await this.repo.findOne({
       where: { id, condominio_id: condominioId },
-      relations: ['turno', 'turno.guardia'],
+      relations: ['turno', 'turno.guardia', 'guardia'],
     });
     if (!ronda) throw new NotFoundException('Ronda no encontrada');
     return ronda;
   }
 
   /** Crea una ronda asociada al turno abierto del guardia autenticado, en su condominio. */
-  async create(dto: CreateRondaDto, condominioId: number, idGuardia: number | null): Promise<Ronda> {
+  async create(
+    dto: CreateRondaDto,
+    condominioId: number,
+    idGuardia: number | null,
+  ): Promise<Ronda> {
     if (!idGuardia) {
-      throw new BadRequestException('El usuario autenticado no está asociado a un guardia.');
+      throw new BadRequestException(
+        'El usuario autenticado no está asociado a un guardia.',
+      );
     }
 
     // Turno abierto DE ESTE guardia (antes tomaba el último turno abierto de toda la BD).
-    const turnoActivo = await this.turnosRepo.findOne({
-      where: { observacion_termino: IsNull(), id_guardia: idGuardia, condominio_id: condominioId },
-      relations: ['guardia'],
+    let turnoActivo = await this.turnosRepo.findOne({
+      where: {
+        observacion_termino: IsNull(),
+        id_guardia: idGuardia,
+        condominio_id: condominioId,
+      },
+      relations: ['guardia', 'guardias_apoyo'],
       order: { fecha_hora_inicio: 'DESC' },
     });
 
+    // El guardia de ronda registra en el turno donde fue asignado, y solo a su propio nombre
+    let esRondero = false;
     if (!turnoActivo) {
-      throw new BadRequestException('No hay un turno activo de guardia en este momento.');
+      const idTurno = await turnoComoRondero(
+        this.turnosRepo,
+        idGuardia,
+        condominioId,
+      );
+      if (idTurno) {
+        turnoActivo = await this.turnosRepo.findOne({
+          where: { id: idTurno, condominio_id: condominioId },
+          relations: ['guardia', 'guardias_apoyo'],
+        });
+        esRondero = true;
+      }
+    }
+
+    if (!turnoActivo) {
+      throw new BadRequestException(
+        'No hay un turno activo de guardia en este momento.',
+      );
+    }
+
+    // Quien hace la ronda debe ser parte del turno: el guardia a cargo o uno de apoyo.
+    const integrantes = [
+      ...(turnoActivo.guardia ? [turnoActivo.guardia] : []),
+      ...(turnoActivo.guardias_apoyo ?? []),
+    ];
+    const idQuienHace = esRondero ? idGuardia : (dto.id_guardia ?? idGuardia);
+    const quienHace = integrantes.find((g) => g.id === idQuienHace);
+    if (!quienHace) {
+      throw new BadRequestException(
+        'El guardia de la ronda debe ser parte del turno en curso.',
+      );
     }
 
     const fechaChile = new Date(
-      new Date().toLocaleString('sv-SE', { timeZone: 'America/Santiago' }).replace(' ', 'T'),
+      new Date()
+        .toLocaleString('sv-SE', { timeZone: 'America/Santiago' })
+        .replace(' ', 'T'),
     );
 
     const nueva = this.repo.create({
       observacion_ronda: dto.observacion_ronda,
       turno: turnoActivo,
+      guardia: quienHace,
       condominio_id: condominioId,
       fecha_hora_inicio: fechaChile,
       fecha_hora_termino: fechaChile, // Se inicia igual, y luego se actualizará

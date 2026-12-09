@@ -25,4 +25,14 @@ export class CreateRondaDto {
   @IsOptional()
   @IsInt({ message: 'El id_turno debe ser un número entero válido' })
   id_turno?: number;
+
+  @ApiProperty({
+    example: 2,
+    description:
+      'ID del guardia que hace la ronda: el guardia a cargo o uno de apoyo del turno. Si no se indica, la hace el guardia a cargo.',
+    required: false,
+  })
+  @IsOptional()
+  @IsInt({ message: 'El id_guardia debe ser un número entero válido' })
+  id_guardia?: number;
 }

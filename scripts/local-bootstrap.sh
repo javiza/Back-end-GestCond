@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Crea una BD LOCAL de pruebas desde cero: esquema actual (desde las entidades) + objetos de
-# auditoría/analytics + las 8 migraciones multi-tenant + usuarios de prueba.
-# Úsalo cuando NO quieras restaurar un respaldo real. Requiere .env (ver .env.local.example),
+# auditoría/analytics + las migraciones multi-tenant + usuarios de prueba.
+# Úsalo cuando NO quieras restaurar un respaldo real. Requiere .env (ver .env.example),
 # PostgreSQL local corriendo y `npm install` hecho.
 set -euo pipefail
 cd "$(dirname "$0")/.."

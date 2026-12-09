@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { PersonalInterno } from './personal-interno.entity';
+import { PersonalInterno } from './entities/personal-interno.entity';
 import { PersonalInternoService } from './personal-interno.service';
 import { PersonalInternoController } from './personal-interno.controller';
-import { EmpresaContratista } from '../empresas-contratistas/empresa-contratista.entity';
+import { EmpresaContratista } from '../empresas-contratistas/entities/empresa-contratista.entity';
 
 @Module({
   imports: [TypeOrmModule.forFeature([PersonalInterno, EmpresaContratista])],

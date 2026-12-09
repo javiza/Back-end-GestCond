@@ -19,7 +19,13 @@ describe('RegistrosIngresosService.publicarIngreso (evento hacia Spark)', () => 
 
   const crear = () => {
     const kafka: any = { emit: jest.fn(() => of(undefined)) };
-    const service = new RegistrosIngresosService({} as any, {} as any, {} as any, {} as any, kafka);
+    const service = new RegistrosIngresosService(
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      kafka,
+    );
     return { service: service as any, kafka };
   };
 
@@ -46,8 +52,18 @@ describe('RegistrosIngresosService.publicarIngreso (evento hacia Spark)', () => 
   });
 
   it('si Kafka falla, no propaga el error (el registro ya está guardado)', () => {
-    const kafka: any = { emit: () => { throw new Error('broker caído'); } };
-    const service: any = new RegistrosIngresosService({} as any, {} as any, {} as any, {} as any, kafka);
+    const kafka: any = {
+      emit: () => {
+        throw new Error('broker caído');
+      },
+    };
+    const service: any = new RegistrosIngresosService(
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      kafka,
+    );
     expect(() => service.publicarIngreso(registro)).not.toThrow();
   });
 });

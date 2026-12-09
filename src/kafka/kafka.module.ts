@@ -1,4 +1,11 @@
-import { Global, Inject, Logger, Module, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import {
+  Global,
+  Inject,
+  Logger,
+  Module,
+  OnApplicationShutdown,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ClientKafka } from '@nestjs/microservices';
 import { EMPTY } from 'rxjs';
@@ -25,11 +32,13 @@ export const KAFKA_SERVICE = 'KAFKA_SERVICE';
         const logger = new Logger('Kafka');
 
         if (config.get<string>('USE_KAFKA') !== 'true') {
-          logger.log('Kafka desactivado (USE_KAFKA distinto de "true"): los eventos no se publican.');
+          logger.log(
+            'Kafka desactivado (USE_KAFKA distinto de "true"): los eventos no se publican.',
+          );
           return {
             emit: () => EMPTY,
-            connect: async () => undefined,
-            close: async () => undefined,
+            connect: () => Promise.resolve(),
+            close: () => Promise.resolve(),
           } as unknown as ClientKafka;
         }
 
@@ -61,7 +70,9 @@ export class KafkaModule implements OnModuleInit, OnApplicationShutdown {
   // Conecta en segundo plano para ver el error al arrancar, sin bloquear el inicio de la API.
   onModuleInit() {
     this.kafka.connect().catch((e: any) => {
-      this.logger.error(`No se pudo conectar con Kafka: ${e?.message}. Reinicia el backend cuando Kafka esté arriba.`);
+      this.logger.error(
+        `No se pudo conectar con Kafka: ${e?.message}. Reinicia el backend cuando Kafka esté arriba.`,
+      );
     });
   }
 

@@ -4,7 +4,9 @@ import { IsOptional, IsBoolean } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 //DTO para actualizar los datos de una empresa contratista existente en el sistema del condominio.
-export class UpdateEmpresaContratistaDto extends PartialType(CreateEmpresaContratistaDto) {
+export class UpdateEmpresaContratistaDto extends PartialType(
+  CreateEmpresaContratistaDto,
+) {
   @ApiPropertyOptional({
     example: true,
     description:

@@ -10,7 +10,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Familiar } from './entities/familiare.entity';
-import { Residente } from '../residentes/residente.entity';
+import { Residente } from '../residentes/entities/residente.entity';
 import { CreateFamiliareDto } from './dto/create-familiare.dto';
 import { UpdateFamiliareDto } from './dto/update-familiare.dto';
 
@@ -31,7 +31,9 @@ export class FamiliaresService {
       where: { id: idResidente, condominio_id: condominioId },
     });
     if (!residente) {
-      throw new BadRequestException(`El residente ${idResidente} no existe en tu condominio`);
+      throw new BadRequestException(
+        `El residente ${idResidente} no existe en tu condominio`,
+      );
     }
   }
 
@@ -45,7 +47,7 @@ export class FamiliaresService {
         telefono: dto.telefono,
         email: dto.email,
         condominio_id: condominioId,
-        residente: { id: dto.id_residente } as any,
+        residente: { id: dto.id_residente },
       });
       return await this.repo.save(nuevo);
     } catch (error: any) {
@@ -53,7 +55,10 @@ export class FamiliaresService {
       if (error.code === '23505') {
         throw new ConflictException('RUT ya registrado.');
       }
-      this.logger.error(`Error creando familiar: ${error?.message}`, error?.stack);
+      this.logger.error(
+        `Error creando familiar: ${error?.message}`,
+        error?.stack,
+      );
       throw new InternalServerErrorException('Error creando familiar.');
     }
   }

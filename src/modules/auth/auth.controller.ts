@@ -5,15 +5,19 @@ import {
   Get,
   UseGuards,
   Req,
+  Res,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { borrarCookieSesion, entregarSesion } from './sesion-cookie';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegistroCondominioDto } from './dto/registro-condominio.dto';
 import { RegistroCondominioService } from './registro-condominio.service';
-import { JwtAuthGuard } from './jwt-auth.guard';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { PermitirSinSuscripcion } from '../suscripcion/permitir-sin-suscripcion.decorator';
 import {
   ApiTags,
   ApiOperation,
@@ -33,10 +37,9 @@ export class AuthController {
     private readonly registroService: RegistroCondominioService,
   ) {}
 
-  
-    // Iniciar sesión
-    // Valida las credenciales y genera un token JWT con rol, email e ID.
-  
+  // Iniciar sesión
+  // Valida las credenciales y genera un token JWT con rol, email e ID.
+
   @Post('login')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 5, ttl: 60_000 } }) // 5 intentos/min por IP
@@ -62,12 +65,24 @@ export class AuthController {
     },
   })
   @ApiResponse({ status: 401, description: 'Credenciales inválidas' })
-  async login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto);
+  async login(
+    @Body() loginDto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return entregarSesion(req, res, await this.authService.login(loginDto));
   }
 
-  
-    // Registro de un nuevo condominio (público)
+  // Cerrar sesión: borra la cookie httpOnly (el JavaScript de la página no puede hacerlo).
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cerrar sesión (borra la cookie de sesión)' })
+  logout(@Res({ passthrough: true }) res: Response) {
+    borrarCookieSesion(res);
+    return { message: 'Sesión cerrada' };
+  }
+
+  // Registro de un nuevo condominio (público)
   // Crea el condominio, su administrador, la membresía y una suscripción de prueba.
   @Post('registro-condominio')
   @UseGuards(ThrottlerGuard)
@@ -80,14 +95,19 @@ export class AuthController {
   })
   @ApiResponse({ status: 201, description: 'Condominio registrado' })
   @ApiResponse({ status: 409, description: 'RUT o correo ya registrado' })
-  async registrarCondominio(@Body() dto: RegistroCondominioDto) {
-    return this.registroService.registrar(dto);
+  async registrarCondominio(
+    @Body() dto: RegistroCondominioDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return entregarSesion(req, res, await this.registroService.registrar(dto));
   }
 
   // Perfil del usuario autenticado
-    // Retorna la información contenida en el token JWT (id, email, rol).
-   
+  // Retorna la información contenida en el token JWT (id, email, rol).
+
   @Get('me')
+  @PermitirSinSuscripcion()
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({
@@ -108,14 +128,14 @@ export class AuthController {
   })
   @ApiResponse({ status: 401, description: 'Token inválido o expirado' })
   getProfile(@Req() req) {
-    return req.user;
+    return this.authService.getPerfil(req.user);
   }
 
+  // Verificar token
+  // Endpoint opcional para validar un token JWT desde el front (Angular/Ionic).
 
-    // Verificar token
-    // Endpoint opcional para validar un token JWT desde el front (Angular/Ionic).
-   
   @Get('verify')
+  @PermitirSinSuscripcion()
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({

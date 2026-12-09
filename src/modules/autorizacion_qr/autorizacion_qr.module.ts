@@ -1,13 +1,15 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AutorizacionQR } from './autorizacion_qr.entity';
+import { AutorizacionQR } from './entities/autorizacion_qr.entity';
 import { AutorizacionQRService } from './autorizacion_qr.service';
 import { AutorizacionQRController } from './autorizacion_qr.controller';
-import { Usuario } from '../usuarios/usuarios.entity';
+import { Usuario } from '../usuarios/entities/usuarios.entity';
+import { RegistrosIngresosModule } from '../registros-ingreso/registros-ingreso.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([AutorizacionQR, Usuario]),
+    RegistrosIngresosModule,
   ],
   controllers: [AutorizacionQRController],
   providers: [AutorizacionQRService],

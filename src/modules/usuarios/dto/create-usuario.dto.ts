@@ -5,17 +5,26 @@ import {
   MinLength,
   Matches,
   IsIn,
+  IsInt,
+  Min,
+  ValidateIf,
 } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsRutChileno } from '../../../common/validators/rut.validator';
-import { RolUsuario, ROLES_ASIGNABLES } from '../usuarios.entity';
+import { RolUsuario, ROLES_ASIGNABLES } from '../entities/usuarios.entity';
 export class CreateUsuarioDto {
-  @ApiProperty({ example: 'Juan Pérez', description: 'Nombre completo del usuario' })
+  @ApiProperty({
+    example: 'Juan Pérez',
+    description: 'Nombre completo del usuario',
+  })
   @IsNotEmpty()
   @IsString()
   nombre: string;
 
-  @ApiProperty({ example: '12345678-9', description: 'RUT chileno válido con guion' })
+  @ApiProperty({
+    example: '12345678-9',
+    description: 'RUT chileno válido con guion',
+  })
   @IsNotEmpty()
   @IsRutChileno({ message: 'El RUT no es válido' })
   rut: string;
@@ -24,11 +33,15 @@ export class CreateUsuarioDto {
   @IsEmail()
   email: string;
 
-  @ApiProperty({ example: 'Password123!', description: 'Contraseña segura (mínimo 8 caracteres)' })
+  @ApiProperty({
+    example: 'Password123!',
+    description: 'Contraseña segura (mínimo 8 caracteres)',
+  })
   @IsNotEmpty()
   @MinLength(8)
   @Matches(/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[\W_]).{8,128}$/, {
-    message: 'La contraseña debe contener mayúscula, minúscula, número y símbolo',
+    message:
+      'La contraseña debe contener mayúscula, minúscula, número y símbolo',
   })
   password: string;
 
@@ -37,5 +50,13 @@ export class CreateUsuarioDto {
     message: 'El rol debe ser administrador, guardia o locatario',
   })
   rol: RolUsuario;
-}
 
+  @ApiPropertyOptional({
+    example: 1,
+    description: 'Casa del condominio. Obligatoria si el rol es locatario.',
+  })
+  @ValidateIf((o) => o.rol === RolUsuario.LOCATARIO)
+  @IsInt({ message: 'Debes seleccionar la casa del locatario.' })
+  @Min(1, { message: 'Debes seleccionar la casa del locatario.' })
+  id_casa?: number;
+}

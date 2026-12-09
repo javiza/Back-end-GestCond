@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { EmpresaContratista } from './empresa-contratista.entity';
+import { EmpresaContratista } from './entities/empresa-contratista.entity';
 import { CreateEmpresaContratistaDto } from './dto/create-empresa-contratista.dto';
 import { UpdateEmpresaContratistaDto } from './dto/update-empresa-contratista.dto';
 
@@ -25,7 +25,9 @@ export class EmpresasContratistasService {
       clean = `${clean.slice(0, -1)}-${clean.slice(-1)}`;
     }
     if (!/^[0-9]{7,8}-[0-9K]$/.test(clean)) {
-      throw new BadRequestException('El formato del RUT no es válido. Ejemplo: 12345678-9');
+      throw new BadRequestException(
+        'El formato del RUT no es válido. Ejemplo: 12345678-9',
+      );
     }
     return clean;
   }
@@ -38,20 +40,32 @@ export class EmpresasContratistasService {
   }
 
   async findOne(id: number, condominioId: number): Promise<EmpresaContratista> {
-    const empresa = await this.repo.findOne({ where: { id, condominio_id: condominioId } });
+    const empresa = await this.repo.findOne({
+      where: { id, condominio_id: condominioId },
+    });
     if (!empresa) {
-      throw new NotFoundException(`Empresa contratista con ID ${id} no encontrada`);
+      throw new NotFoundException(
+        `Empresa contratista con ID ${id} no encontrada`,
+      );
     }
     return empresa;
   }
 
-  async create(dto: CreateEmpresaContratistaDto, condominioId: number): Promise<EmpresaContratista> {
+  async create(
+    dto: CreateEmpresaContratistaDto,
+    condominioId: number,
+  ): Promise<EmpresaContratista> {
     try {
       const rutLimpio = dto.rut ? this.formatRut(dto.rut) : null;
 
       if (rutLimpio) {
-        const existente = await this.repo.findOne({ where: { rut: rutLimpio, condominio_id: condominioId } });
-        if (existente) throw new ConflictException('Ya existe una empresa con ese RUT en este condominio.');
+        const existente = await this.repo.findOne({
+          where: { rut: rutLimpio, condominio_id: condominioId },
+        });
+        if (existente)
+          throw new ConflictException(
+            'Ya existe una empresa con ese RUT en este condominio.',
+          );
       }
 
       const nueva = this.repo.create({
@@ -66,9 +80,15 @@ export class EmpresasContratistasService {
 
       return await this.repo.save(nueva);
     } catch (error) {
-      if (error instanceof BadRequestException || error instanceof ConflictException) throw error;
-      if ((error as any)?.code === '23505') {
-        throw new ConflictException('Ya existe una empresa con ese RUT en este condominio.');
+      if (
+        error instanceof BadRequestException ||
+        error instanceof ConflictException
+      )
+        throw error;
+      if (error?.code === '23505') {
+        throw new ConflictException(
+          'Ya existe una empresa con ese RUT en este condominio.',
+        );
       }
       throw new InternalServerErrorException('No se pudo registrar la empresa');
     }
@@ -83,8 +103,13 @@ export class EmpresasContratistasService {
 
     const rutLimpio = dto.rut ? this.formatRut(dto.rut) : empresa.rut;
     if (rutLimpio && rutLimpio !== empresa.rut) {
-      const repetida = await this.repo.findOne({ where: { rut: rutLimpio, condominio_id: condominioId } });
-      if (repetida) throw new ConflictException('Ya existe una empresa con ese RUT en este condominio.');
+      const repetida = await this.repo.findOne({
+        where: { rut: rutLimpio, condominio_id: condominioId },
+      });
+      if (repetida)
+        throw new ConflictException(
+          'Ya existe una empresa con ese RUT en este condominio.',
+        );
     }
 
     if (dto.activa === false && empresa.activa) {
@@ -92,13 +117,19 @@ export class EmpresasContratistasService {
     }
 
     // Solo campos editables: nunca condominio_id.
-    const { nombre_encargado, nombre_empresa, rubro, telefono, email, activa } = dto;
+    const { nombre_encargado, nombre_empresa, rubro, telefono, email, activa } =
+      dto;
     Object.assign(
       empresa,
       Object.fromEntries(
-        Object.entries({ nombre_encargado, nombre_empresa, rubro, telefono, email, activa }).filter(
-          ([, v]) => v !== undefined,
-        ),
+        Object.entries({
+          nombre_encargado,
+          nombre_empresa,
+          rubro,
+          telefono,
+          email,
+          activa,
+        }).filter(([, v]) => v !== undefined),
       ),
       { rut: rutLimpio },
     );
@@ -106,15 +137,27 @@ export class EmpresasContratistasService {
     try {
       return await this.repo.save(empresa);
     } catch (error) {
-      if (error instanceof BadRequestException || error instanceof ConflictException) throw error;
-      if ((error as any)?.code === '23505') {
-        throw new ConflictException('Ya existe una empresa con ese RUT en este condominio.');
+      if (
+        error instanceof BadRequestException ||
+        error instanceof ConflictException
+      )
+        throw error;
+      if (error?.code === '23505') {
+        throw new ConflictException(
+          'Ya existe una empresa con ese RUT en este condominio.',
+        );
       }
-      throw new InternalServerErrorException('No se pudo actualizar la empresa');
+      throw new InternalServerErrorException(
+        'No se pudo actualizar la empresa',
+      );
     }
   }
 
-  async toggleActiva(id: number, activa: boolean, condominioId: number): Promise<EmpresaContratista> {
+  async toggleActiva(
+    id: number,
+    activa: boolean,
+    condominioId: number,
+  ): Promise<EmpresaContratista> {
     const empresa = await this.findOne(id, condominioId);
 
     if (empresa.activa === activa) {
@@ -133,7 +176,9 @@ export class EmpresasContratistasService {
     const empresa = await this.findOne(id, condominioId);
 
     if (!empresa.activa) {
-      throw new BadRequestException(`La empresa con ID ${id} ya está inactiva.`);
+      throw new BadRequestException(
+        `La empresa con ID ${id} ya está inactiva.`,
+      );
     }
 
     empresa.activa = false;
@@ -141,6 +186,8 @@ export class EmpresasContratistasService {
 
     await this.repo.save(empresa);
 
-    return { message: `Empresa contratista con ID ${id} desactivada correctamente.` };
+    return {
+      message: `Empresa contratista con ID ${id} desactivada correctamente.`,
+    };
   }
 }

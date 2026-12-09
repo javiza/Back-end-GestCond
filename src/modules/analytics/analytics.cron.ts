@@ -12,7 +12,9 @@ export class AnalyticsCron {
   // sirve a todos; el servicio evita solapes y repeticiones seguidas.
   @Cron(CronExpression.EVERY_10_MINUTES)
   async handleRefresh() {
-    this.logger.log('Inicio tarea programada: refrescar vista materializada analytics.hechos_ingresos');
+    this.logger.log(
+      'Inicio tarea programada: refrescar vista materializada analytics.hechos_ingresos',
+    );
     try {
       const res = await this.analyticsService.refrescarVista();
       this.logger.log(`Refresco exitoso: ${JSON.stringify(res)}`);

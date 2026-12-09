@@ -16,5 +16,6 @@ echo ">> subir"; npm run -s migration:run | grep -E "executed successfully|rror"
 echo ">> verificar"; $P -d "$DB" -f scripts/verify-migration.sql >/dev/null && echo ok
 echo ">> comportamiento (aislamiento)"; $P -d "$DB" -f db-tests/verify_behavior.sql 2>&1 | grep -E "NOTICE:  OK|ERROR|FALLA"
 echo ">> contract subir/bajar"; npm run -s migration:contract:run | grep -E "executed|rror"; npm run -s migration:contract:revert | grep -E "reverted|rror"
-echo ">> bajar todo"; for i in 1 2 3 4 5 6 7 8; do npm run -s migration:revert | grep -E "reverted|rror"; done
+N_MIG=$(ls src/database/migrations/*.ts | wc -l)  # una bajada por migración, sin cifra fija
+echo ">> bajar todo ($N_MIG migraciones)"; for _ in $(seq 1 "$N_MIG"); do npm run -s migration:revert | grep -E "reverted|rror"; done
 echo "TODO OK"

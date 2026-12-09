@@ -14,10 +14,10 @@ import {
 import { GuardiasService } from './guardias.service';
 import { CreateGuardiaDto } from './dto/create-guardia.dto';
 import { UpdateGuardiaDto } from './dto/update-guardia.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
-import { RolUsuario } from '../usuarios/usuarios.entity';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolUsuario } from '../usuarios/entities/usuarios.entity';
 import {
   ApiTags,
   ApiBearerAuth,
@@ -26,7 +26,7 @@ import {
   ApiParam,
   ApiBody,
 } from '@nestjs/swagger';
-import { Guardia } from './guardia.entity';
+import { Guardia } from './entities/guardia.entity';
 import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Guardias')
@@ -35,7 +35,6 @@ import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 @UseGuards(JwtAuthGuard) //Protección JWT global para todo el controlador
 export class GuardiasController {
   constructor(private readonly guardiasService: GuardiasService) {}
-
 
   @Post()
   @UseGuards(RolesGuard)
@@ -46,7 +45,11 @@ export class GuardiasController {
       'Crea un nuevo guardia, validando integridad y relaciones con usuario y empresa contratista.',
   })
   @ApiBody({ type: CreateGuardiaDto })
-  @ApiResponse({ status: 201, description: 'Guardia creado exitosamente.', type: Guardia })
+  @ApiResponse({
+    status: 201,
+    description: 'Guardia creado exitosamente.',
+    type: Guardia,
+  })
   @ApiResponse({ status: 409, description: 'RUT o correo ya existen.' })
   @ApiResponse({ status: 403, description: 'No autorizado para esta acción.' })
   @HttpCode(HttpStatus.CREATED)
@@ -57,13 +60,13 @@ export class GuardiasController {
     return await this.guardiasService.create(dto, condominioId);
   }
 
- 
   @Get()
   @UseGuards(RolesGuard)
   @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.GUARDIA)
   @ApiOperation({
     summary: 'Listar guardias activos',
-    description: 'Devuelve un listado de todos los guardias registrados y sus relaciones.',
+    description:
+      'Devuelve un listado de todos los guardias registrados y sus relaciones.',
   })
   @ApiResponse({
     status: 200,
@@ -82,8 +85,16 @@ export class GuardiasController {
     description:
       'Devuelve información detallada del guardia incluyendo empresa contratista y usuario asociado.',
   })
-  @ApiParam({ name: 'id', example: 1, description: 'ID del guardia a consultar' })
-  @ApiResponse({ status: 200, description: 'Guardia encontrado.', type: Guardia })
+  @ApiParam({
+    name: 'id',
+    example: 1,
+    description: 'ID del guardia a consultar',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Guardia encontrado.',
+    type: Guardia,
+  })
   @ApiResponse({ status: 404, description: 'Guardia no encontrado.' })
   async findOne(
     @Param('id', ParseIntPipe) id: number,
@@ -91,7 +102,6 @@ export class GuardiasController {
   ): Promise<Guardia> {
     return await this.guardiasService.findOne(id, condominioId);
   }
-
 
   @Put(':id')
   @UseGuards(RolesGuard)
@@ -103,7 +113,11 @@ export class GuardiasController {
   })
   @ApiParam({ name: 'id', example: 1 })
   @ApiBody({ type: UpdateGuardiaDto })
-  @ApiResponse({ status: 200, description: 'Guardia actualizado correctamente.', type: Guardia })
+  @ApiResponse({
+    status: 200,
+    description: 'Guardia actualizado correctamente.',
+    type: Guardia,
+  })
   @ApiResponse({ status: 404, description: 'Guardia no encontrado.' })
   @ApiResponse({ status: 409, description: 'RUT o correo ya existen.' })
   async update(
@@ -114,7 +128,6 @@ export class GuardiasController {
     return await this.guardiasService.update(id, dto, condominioId);
   }
 
- 
   @Delete(':id')
   @UseGuards(RolesGuard)
   @Roles(RolUsuario.ADMINISTRADOR)
@@ -124,7 +137,10 @@ export class GuardiasController {
       'Desactiva el registro del guardia cambiando su estado "activo" a false. Mantiene el historial.',
   })
   @ApiParam({ name: 'id', example: 1 })
-  @ApiResponse({ status: 204, description: 'Guardia desactivado correctamente.' })
+  @ApiResponse({
+    status: 204,
+    description: 'Guardia desactivado correctamente.',
+  })
   @ApiResponse({ status: 404, description: 'Guardia no encontrado.' })
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(

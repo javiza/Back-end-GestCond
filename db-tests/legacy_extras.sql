@@ -1,3 +1,13 @@
+-- sync_legacy.js crea el esquema desde las entidades actuales: se devuelve a su forma anterior
+-- (casas con número y tablas sin condominio_id) antes de probar las migraciones.
+ALTER TABLE casas ADD COLUMN IF NOT EXISTS numero VARCHAR(20);
+DO $$ DECLARE t record; BEGIN
+  FOR t IN SELECT table_name FROM information_schema.columns
+            WHERE table_schema = 'public' AND column_name = 'condominio_id' LOOP
+    EXECUTE format('ALTER TABLE %I DROP COLUMN condominio_id CASCADE', t.table_name);
+  END LOOP;
+END $$;
+
 -- Objetos que condominio.sql crea además de las tablas (triggers de auditoría, esquema analytics)
 CREATE OR REPLACE FUNCTION log_auditoria() RETURNS TRIGGER AS $$
 DECLARE v_user_id INT;

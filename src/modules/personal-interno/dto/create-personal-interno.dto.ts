@@ -10,7 +10,10 @@ import {
 } from 'class-validator';
 
 export class CreatePersonalInternoDto {
-  @ApiProperty({ example: 'Juan Sepúlveda', description: 'Nombre completo del trabajador interno' })
+  @ApiProperty({
+    example: 'Juan Sepúlveda',
+    description: 'Nombre completo del trabajador interno',
+  })
   @IsNotEmpty({ message: 'El nombre es obligatorio' })
   @IsString({ message: 'El nombre debe ser texto' })
   @MaxLength(100)
@@ -18,14 +21,30 @@ export class CreatePersonalInternoDto {
 
   @ApiProperty({ example: '12345678-9', description: 'RUT del trabajador' })
   @IsNotEmpty({ message: 'El RUT es obligatorio' })
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, { message: 'Formato de RUT inválido. Ej: 12345678-9' })
+  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
+    message: 'Formato de RUT inválido. Ej: 12345678-9',
+  })
   rut: string;
 
-  @ApiProperty({ example: 'Técnico de mantenimiento', description: 'Cargo o función del trabajador' })
+  @ApiProperty({
+    example: 'Técnico de mantenimiento',
+    description: 'Cargo o función del trabajador',
+  })
   @IsNotEmpty({ message: 'El cargo es obligatorio' })
   @IsString({ message: 'El cargo debe ser texto' })
   @MaxLength(100)
   cargo: string;
+
+  @ApiProperty({
+    example: '+56912345678',
+    description:
+      'Teléfono WhatsApp del trabajador (para avisarle sus trabajos)',
+    required: false,
+  })
+  @IsOptional()
+  @IsString({ message: 'El teléfono debe ser texto' })
+  @MaxLength(20)
+  telefono?: string;
 
   @ApiProperty({
     example: 1,

@@ -3,6 +3,7 @@ import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsIn,
+  IsOptional,
   IsNotEmpty,
   IsString,
   Matches,
@@ -18,7 +19,15 @@ const trim = ({ value }: { value: unknown }) =>
 const minusculas = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
-export const TIPOS_VIA = ['Calle', 'Avenida', 'Pasaje', 'Camino', 'Otro'] as const;
+export const MODALIDADES_REGISTRO = ['TRIAL', 'PAGAR_AHORA'] as const;
+
+export const TIPOS_VIA = [
+  'Calle',
+  'Avenida',
+  'Pasaje',
+  'Camino',
+  'Otro',
+] as const;
 
 /**
  * Registro de un nuevo condominio (tenant) junto con su administrador inicial.
@@ -37,7 +46,10 @@ export class RegistroCondominioDto {
   @IsRutChileno({ message: 'El RUT del condominio no es válido' })
   rut: string;
 
-  @ApiProperty({ example: 'contacto@condominio.cl', description: 'Correo de contacto del condominio' })
+  @ApiProperty({
+    example: 'contacto@condominio.cl',
+    description: 'Correo de contacto del condominio',
+  })
   @Transform(minusculas)
   @IsEmail({}, { message: 'El correo del condominio no es válido' })
   @MaxLength(100)
@@ -45,7 +57,7 @@ export class RegistroCondominioDto {
 
   // ---------- Dirección ----------
   @ApiProperty({ enum: TIPOS_VIA, example: 'Avenida' })
-  @IsIn(TIPOS_VIA as unknown as string[], { message: 'Tipo de vía no válido' })
+  @IsIn(TIPOS_VIA, { message: 'Tipo de vía no válido' })
   tipo_via: string;
 
   @ApiProperty({ example: 'Los Aromos' })
@@ -83,9 +95,16 @@ export class RegistroCondominioDto {
   @MaxLength(80)
   region: string;
 
-  @ApiProperty({ example: 'CL', description: 'Código de país ISO 3166-1 alfa-2' })
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
-  @Matches(/^[A-Z]{2}$/, { message: 'País no válido (código de 2 letras, ej: CL)' })
+  @ApiProperty({
+    example: 'CL',
+    description: 'Código de país ISO 3166-1 alfa-2',
+  })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
+  @Matches(/^[A-Z]{2}$/, {
+    message: 'País no válido (código de 2 letras, ej: CL)',
+  })
   pais: string;
 
   // ---------- Administrador ----------
@@ -101,7 +120,10 @@ export class RegistroCondominioDto {
   @IsRutChileno({ message: 'El RUT del administrador no es válido' })
   admin_rut: string;
 
-  @ApiProperty({ example: 'admin@condominio.cl', description: 'Correo con el que iniciará sesión' })
+  @ApiProperty({
+    example: 'admin@condominio.cl',
+    description: 'Correo con el que iniciará sesión',
+  })
   @Transform(minusculas)
   @IsEmail({}, { message: 'El correo del administrador no es válido' })
   @MaxLength(100)
@@ -112,7 +134,22 @@ export class RegistroCondominioDto {
   @MinLength(8, { message: 'La contraseña debe tener al menos 8 caracteres' })
   @MaxLength(128)
   @Matches(/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[\W_]).{8,128}$/, {
-    message: 'La contraseña debe contener mayúscula, minúscula, número y símbolo',
+    message:
+      'La contraseña debe contener mayúscula, minúscula, número y símbolo',
   })
   admin_password: string;
+
+  // ---------- Plan ----------
+  @ApiProperty({
+    enum: MODALIDADES_REGISTRO,
+    required: false,
+    default: 'TRIAL',
+    description:
+      'TRIAL: 14 días gratis y luego cobro mensual. PAGAR_AHORA: se cobra el primer mes al inscribir la tarjeta y el plan queda activo.',
+  })
+  @IsOptional()
+  @IsIn(MODALIDADES_REGISTRO, {
+    message: 'Modalidad no válida',
+  })
+  modalidad?: 'TRIAL' | 'PAGAR_AHORA';
 }

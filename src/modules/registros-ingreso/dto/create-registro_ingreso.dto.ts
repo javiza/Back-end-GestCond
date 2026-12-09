@@ -4,19 +4,11 @@ import {
   IsString,
   Matches,
   IsIn,
-  IsInt,
+  MaxLength,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateRegistroIngresoDto {
-    @ApiProperty({
-    example: 3,
-    description: 'ID del guardia que registra el ingreso (FK hacia guardias)',
-  })
-  @IsNotEmpty({ message: 'El id_guardia es obligatorio.' })
-  @IsInt({ message: 'El id_guardia debe ser un número entero.' })
-  id_guardia: number;
-  
   @ApiPropertyOptional({
     example: 2,
     description: 'ID de la autorización QR (puede ser nulo si no aplica)',
@@ -30,6 +22,7 @@ export class CreateRegistroIngresoDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(100, { message: 'El nombre no puede superar los 100 caracteres.' })
   nombre?: string;
 
   @ApiPropertyOptional({
@@ -48,6 +41,7 @@ export class CreateRegistroIngresoDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(10, { message: 'La patente no puede superar los 10 caracteres.' })
   patente?: string;
 
   @ApiPropertyOptional({
@@ -56,6 +50,9 @@ export class CreateRegistroIngresoDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(20, {
+    message: 'El tipo de vehículo no puede superar los 20 caracteres.',
+  })
   tipo_vehiculo?: string;
 
   @ApiProperty({
@@ -64,6 +61,9 @@ export class CreateRegistroIngresoDto {
   })
   @IsNotEmpty()
   @IsString()
+  @MaxLength(100, {
+    message: 'Quien autoriza no puede superar los 100 caracteres.',
+  })
   autorizado_por: string;
 
   @ApiProperty({
@@ -72,6 +72,9 @@ export class CreateRegistroIngresoDto {
   })
   @IsNotEmpty()
   @IsString()
+  @MaxLength(100, {
+    message: 'El destino no puede superar los 100 caracteres.',
+  })
   lugar_destino: string;
 
   @ApiProperty({

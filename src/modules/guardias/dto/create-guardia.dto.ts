@@ -49,7 +49,8 @@ export class CreateGuardiaDto {
 
   @ApiPropertyOptional({
     example: 1,
-    description: 'ID del usuario asociado (FK a tabla usuarios). Puede ser nulo.',
+    description:
+      'ID del usuario asociado (FK a tabla usuarios). Puede ser nulo.',
   })
   @IsOptional()
   @IsInt({ message: 'El id_usuario debe ser un número entero.' })
@@ -58,7 +59,8 @@ export class CreateGuardiaDto {
 
   @ApiPropertyOptional({
     example: 2,
-    description: 'ID de la empresa contratista a la que pertenece el guardia (FK).',
+    description:
+      'ID de la empresa contratista a la que pertenece el guardia (FK).',
   })
   @IsOptional()
   @IsInt({ message: 'El id_empresa_contratista debe ser un número entero.' })

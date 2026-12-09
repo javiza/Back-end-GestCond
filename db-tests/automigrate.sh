@@ -14,13 +14,14 @@ start(){ # db port runflag logfile
   DB_HOST="$PGHOST" DB_PORT="$PGPORT" DB_USERNAME="$PGUSER" DB_PASSWORD="${PGPASSWORD:-}" DB_DATABASE="$1" DB_SSL=false \
   env ${EXTRA:-} JWT_SECRET=$SECRET PORT=$2 USE_KAFKA=false RUN_MIGRATIONS=$3 node dist/main.js > "$4" 2>&1 & echo $!; }
 up(){ for i in $(seq 1 40); do curl -s -o /dev/null localhost:$1/api && return 0; sleep 1; done; return 1; }
+N_MIG=$(ls src/database/migrations/*.ts | wc -l)
 n_mig(){ $P -d "$1" -At -c "select count(*) from typeorm_migrations" 2>/dev/null || echo 0; }
 
 # 1) BD con esquema ANTIGUO + dos instancias arrancando a la vez (carrera)
 mk am_a; DB_DATABASE=am_a node db-tests/sync_legacy.js am_a && $P -d am_a -f db-tests/legacy_extras.sql && $P -d am_a -f db-tests/legacy_seed.sql
 P1=$(start am_a 3061 true /tmp/am1.log); P2=$(start am_a 3062 true /tmp/am2.log); PIDS="$P1 $P2"
 chk "instancia 1 arranca" 0 "$(up 3061; echo $?)"; chk "instancia 2 arranca" 0 "$(up 3062; echo $?)"
-chk "se aplicaron las 8 migraciones (una sola vez)" 8 "$(n_mig am_a)"
+chk "se aplicaron las $N_MIG migraciones (una sola vez)" "$N_MIG" "$(n_mig am_a)"
 chk "solo UNA instancia ejecutó migraciones" 1 "$(grep -l 'Migraciones completadas' /tmp/am1.log /tmp/am2.log | wc -l)"
 chk "datos previos intactos (3 registros de ingreso)" 3 "$($P -d am_a -At -c 'select count(*) from registros_ingreso')"
 chk "datos asignados al condominio 1" 0 "$($P -d am_a -At -c 'select count(*) from registros_ingreso where condominio_id<>1')"
@@ -30,7 +31,7 @@ kill $P1 $P2 2>/dev/null; wait 2>/dev/null; sleep 1
 # 2) Reinicio: nada pendiente
 P3=$(start am_a 3063 true /tmp/am3.log); PIDS="$P3"; up 3063
 chk "reinicio: 'sin migraciones pendientes'" 1 "$(grep -c 'no hay migraciones pendientes' /tmp/am3.log)"
-chk "reinicio: sigue habiendo 8" 8 "$(n_mig am_a)"
+chk "reinicio: sigue habiendo $N_MIG" "$N_MIG" "$(n_mig am_a)"
 kill $P3 2>/dev/null; wait 2>/dev/null
 
 # 3) RUN_MIGRATIONS=false no migra
@@ -50,7 +51,7 @@ chk "BD vacía + producción: no creó nada" 0 "$($P -d am_c -At -c "select coun
 mk am_d
 EXTRA="NODE_ENV=development INITIAL_ADMIN_EMAIL=dev@sentri.local INITIAL_ADMIN_PASSWORD=Dev#Clave2026" P6=$(start am_d 3066 true /tmp/am6.log); PIDS="$PIDS $P6"
 chk "BD vacía + desarrollo: arranca" 0 "$(up 3066; echo $?)"
-chk "  esquema base + 8 migraciones" 8 "$(n_mig am_d)"
+chk "  esquema base + $N_MIG migraciones" "$N_MIG" "$(n_mig am_d)"
 chk "  condominio inicial creado" 1 "$($P -d am_d -At -c 'select count(*) from condominios')"
 chk "  administrador inicial con membresía" 1 "$($P -d am_d -At -c "select count(*) from usuarios u join usuario_condominio uc on uc.usuario_id=u.id where u.email='dev@sentri.local'")"
 chk "  login del administrador inicial" 1 "$(curl -s -X POST localhost:3066/auth/login -H 'content-type: application/json' -d '{"email":"dev@sentri.local","password":"Dev#Clave2026"}' | grep -c access_token)"

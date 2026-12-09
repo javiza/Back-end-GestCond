@@ -1,7 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { UsuariosService } from '../usuarios/usuarios.service';
-import { RolUsuario } from '../usuarios/usuarios.entity';
+import { RolUsuario } from '../usuarios/entities/usuarios.entity';
 import { esMiembroOperativo } from '../../common/tenant/membresia';
 
 export interface JwtPayload {
@@ -48,14 +48,19 @@ export class SesionValidator {
 
     // Revalida contra la BD: usuario desactivado o rol cambiado => token inválido.
     const usuario = await this.usuariosService.findActivoById(payload.sub);
-    if (!usuario || usuario.rol !== payload.rol) {
+    if (!usuario || (usuario.rol as string) !== payload.rol) {
       throw new UnauthorizedException('Sesión inválida o usuario desactivado');
     }
 
     // token_version: se incrementa al desactivar al usuario o cambiar su contraseña/rol. Un token
     // emitido antes (o sin versión) deja de valer de inmediato.
-    if (typeof payload.tv !== 'number' || payload.tv !== usuario.token_version) {
-      throw new UnauthorizedException('Sesión revocada, inicia sesión nuevamente');
+    if (
+      typeof payload.tv !== 'number' ||
+      payload.tv !== usuario.token_version
+    ) {
+      throw new UnauthorizedException(
+        'Sesión revocada, inicia sesión nuevamente',
+      );
     }
 
     // El condominio y el guardia del token NO se aceptan a ciegas: se revalidan contra la BD.
@@ -65,9 +70,15 @@ export class SesionValidator {
       throw new UnauthorizedException('Token sin condominio');
     }
     if (condominioId !== null) {
-      const operativo = await esMiembroOperativo(this.dataSource, payload.sub, Number(condominioId));
+      const operativo = await esMiembroOperativo(
+        this.dataSource,
+        payload.sub,
+        Number(condominioId),
+      );
       if (!operativo) {
-        throw new UnauthorizedException('Ya no perteneces a este condominio o está deshabilitado');
+        throw new UnauthorizedException(
+          'Ya no perteneces a este condominio o está deshabilitado',
+        );
       }
     }
 
@@ -81,7 +92,9 @@ export class SesionValidator {
         [idGuardia, payload.sub, condominioId],
       );
       if (!guardia.length) {
-        throw new UnauthorizedException('Guardia inactivo o no asociado a tu usuario');
+        throw new UnauthorizedException(
+          'Guardia inactivo o no asociado a tu usuario',
+        );
       }
     }
 

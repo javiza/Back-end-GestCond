@@ -7,6 +7,7 @@ import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Server, Socket } from 'socket.io';
 import { SesionValidator } from '../auth/sesion-validator.service';
+import { origenesPermitidos, tokenDeCookie } from '../auth/sesion-cookie';
 
 /** Cada cuánto se revalida a los clientes ya conectados (baja de usuario, token_version, condominio suspendido). */
 export const INTERVALO_REVALIDACION_MS = 60_000;
@@ -22,13 +23,13 @@ export const INTERVALO_REVALIDACION_MS = 60_000;
  */
 @WebSocketGateway({
   cors: {
-    origin: process.env.CORS_ORIGINS
-      ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim())
-      : ['http://localhost:4200', 'http://localhost:8100', 'https://front-end-gestcond.onrender.com'],
+    origin: origenesPermitidos(),
     credentials: true,
   },
 })
-export class RegistrosGateway implements OnGatewayConnection, OnModuleInit, OnModuleDestroy {
+export class RegistrosGateway
+  implements OnGatewayConnection, OnModuleInit, OnModuleDestroy
+{
   private readonly logger = new Logger(RegistrosGateway.name);
   private timer?: NodeJS.Timeout;
 
@@ -45,7 +46,10 @@ export class RegistrosGateway implements OnGatewayConnection, OnModuleInit, OnMo
   }
 
   onModuleInit() {
-    this.timer = setInterval(() => void this.revalidarConectados(), INTERVALO_REVALIDACION_MS);
+    this.timer = setInterval(
+      () => void this.revalidarConectados(),
+      INTERVALO_REVALIDACION_MS,
+    );
     this.timer.unref();
   }
 
@@ -55,9 +59,22 @@ export class RegistrosGateway implements OnGatewayConnection, OnModuleInit, OnMo
 
   async handleConnection(client: Socket) {
     try {
-      const token =
+      // Nativo: token en el handshake (auth.token o Authorization). Web: cookie httpOnly.
+      let token =
         (client.handshake.auth?.token as string | undefined) ||
-        (client.handshake.headers.authorization || '').replace(/^Bearer\s+/i, '');
+        (client.handshake.headers.authorization ?? '').replace(
+          /^bearer\s+/i,
+          '',
+        );
+      if (!token) {
+        // El transporte WebSocket no aplica CORS: sin esta comprobación, cualquier otro sitio
+        // podría abrir el socket con la cookie de la víctima (CSWSH) y leer RUT, nombres y patentes.
+        const origen = client.handshake.headers.origin?.replace(/\/$/, '');
+        if (!origen || !origenesPermitidos().includes(origen)) {
+          throw new Error('origen no permitido para sesión por cookie');
+        }
+        token = tokenDeCookie(client.handshake) ?? '';
+      }
       const payload: any = this.jwt.verify(token);
 
       const user = await this.sesion.validar(payload);
@@ -66,9 +83,13 @@ export class RegistrosGateway implements OnGatewayConnection, OnModuleInit, OnMo
       }
       if (!user.condominio_id) throw new Error('usuario sin condominio');
 
-      client.data.user = { id: user.id, rol: user.rol, condominio_id: user.condominio_id };
+      client.data.user = {
+        id: user.id,
+        rol: user.rol,
+        condominio_id: user.condominio_id,
+      };
       client.data.payload = payload;
-      client.join(RegistrosGateway.sala(user.condominio_id));
+      void client.join(RegistrosGateway.sala(user.condominio_id));
     } catch {
       this.logger.warn(`Conexión WebSocket rechazada (${client.id})`);
       client.disconnect(true);
@@ -88,10 +109,14 @@ export class RegistrosGateway implements OnGatewayConnection, OnModuleInit, OnMo
         // Un error de infraestructura (BD caída) no debe expulsar a todos: solo las
         // revocaciones reales (401) cortan la conexión.
         if (e?.getStatus?.() === 401) {
-          this.logger.warn(`Sesión WebSocket revocada, desconectando (${client.id})`);
+          this.logger.warn(
+            `Sesión WebSocket revocada, desconectando (${client.id})`,
+          );
           client.disconnect(true);
         } else {
-          this.logger.error(`No se pudo revalidar el socket ${client.id}: ${e?.message}`);
+          this.logger.error(
+            `No se pudo revalidar el socket ${client.id}: ${e?.message}`,
+          );
         }
       }
     }
@@ -99,10 +124,16 @@ export class RegistrosGateway implements OnGatewayConnection, OnModuleInit, OnMo
 
   /** `data.condominio_id` decide la sala: nunca se emite a otro condominio. */
   emitirNuevoRegistro(data: { condominio_id: number } & Record<string, any>) {
-    this.server.to(RegistrosGateway.sala(data.condominio_id)).emit('actualizarRegistros', data);
+    this.server
+      .to(RegistrosGateway.sala(data.condominio_id))
+      .emit('actualizarRegistros', data);
   }
 
-  emitirAlertaDelivery(registro: { condominio_id: number } & Record<string, any>) {
-    this.server.to(RegistrosGateway.sala(registro.condominio_id)).emit('alerta-delivery', registro);
+  emitirAlertaDelivery(
+    registro: { condominio_id: number } & Record<string, any>,
+  ) {
+    this.server
+      .to(RegistrosGateway.sala(registro.condominio_id))
+      .emit('alerta-delivery', registro);
   }
 }

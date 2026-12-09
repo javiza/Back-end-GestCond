@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   Injectable,
   InternalServerErrorException,
@@ -9,11 +10,12 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Vehiculo } from './vehiculo.entity';
+import { Vehiculo } from './entities/vehiculo.entity';
 import { CreateVehiculoDto } from './dto/create-vehiculo.dto';
+import { CreateMiVehiculoDto } from './dto/create-mi-vehiculo.dto';
 import { UpdateVehiculoDto } from './dto/update-vehiculo.dto';
-import { Casa } from '../casas/casa.entity';
-import { Residente } from '../residentes/residente.entity';
+import { Casa } from '../casas/entities/casa.entity';
+import { Residente } from '../residentes/entities/residente.entity';
 import { Familiar } from '../familiares/entities/familiare.entity';
 
 const RELACIONES = ['casa', 'residente', 'familiar'];
@@ -39,26 +41,130 @@ export class VehiculosService {
     condominioId: number,
   ) {
     if (ids.id_casa) {
-      const casa = await this.casasRepo.findOne({ where: { id: ids.id_casa, condominio_id: condominioId } });
-      if (!casa) throw new BadRequestException(`La casa ${ids.id_casa} no existe en tu condominio`);
+      const casa = await this.casasRepo.findOne({
+        where: { id: ids.id_casa, condominio_id: condominioId },
+      });
+      if (!casa)
+        throw new BadRequestException(
+          `La casa ${ids.id_casa} no existe en tu condominio`,
+        );
     }
     if (ids.id_residente) {
       const r = await this.residentesRepo.findOne({
         where: { id: ids.id_residente, condominio_id: condominioId },
       });
-      if (!r) throw new BadRequestException(`El residente ${ids.id_residente} no existe en tu condominio`);
+      if (!r)
+        throw new BadRequestException(
+          `El residente ${ids.id_residente} no existe en tu condominio`,
+        );
     }
     if (ids.id_familiar) {
       const f = await this.familiaresRepo.findOne({
         where: { id: ids.id_familiar, condominio_id: condominioId },
       });
-      if (!f) throw new BadRequestException(`El familiar ${ids.id_familiar} no existe en tu condominio`);
+      if (!f)
+        throw new BadRequestException(
+          `El familiar ${ids.id_familiar} no existe en tu condominio`,
+        );
     }
   }
 
-  async create(dto: CreateVehiculoDto, condominioId: number): Promise<Vehiculo> {
-    if ((!!dto.id_residente && !!dto.id_familiar) || (!dto.id_residente && !dto.id_familiar)) {
-      throw new ConflictException('Debe seleccionar UN dueño: residente o familiar.');
+  /** Residente asociado a la sesión del locatario (con su casa). */
+  private async residenteDeSesion(idUsuario: number, condominioId: number) {
+    const residente = await this.residentesRepo.findOne({
+      where: {
+        usuario: { id: idUsuario },
+        condominio_id: condominioId,
+        activo: true,
+      },
+      relations: { casa: true },
+    });
+    if (!residente) {
+      throw new ForbiddenException(
+        'Tu sesión no está asociada a un residente activo.',
+      );
+    }
+    if (!residente.es_dueno) {
+      throw new ForbiddenException(
+        'Solo el dueño de la casa puede administrar los vehículos.',
+      );
+    }
+    if (!residente.casa) {
+      throw new BadRequestException('Tu residente no tiene una casa asignada.');
+    }
+    return residente;
+  }
+
+  /**
+   * Vehículos de la casa del locatario. De cada dueño solo va el nombre: su RUT, teléfono y
+   * correo son visibles únicamente en la sección de integrantes (dueño de la casa).
+   */
+  async misVehiculos(idUsuario: number, condominioId: number) {
+    const residente = await this.residenteDeSesion(idUsuario, condominioId);
+    const vehiculos = await this.vehiculosRepo.find({
+      where: { condominio_id: condominioId, casa: { id: residente.casa!.id } },
+      relations: RELACIONES,
+      order: { id: 'ASC' },
+    });
+    const soloNombre = (p?: { id: number; nombre: string } | null) =>
+      p ? { id: p.id, nombre: p.nombre } : null;
+    return vehiculos.map((v) => ({
+      ...v,
+      residente: soloNombre(v.residente),
+      familiar: soloNombre(v.familiar),
+    }));
+  }
+
+  /** Familiares del locatario (para elegir a quién pertenece el vehículo). */
+  async misFamiliares(idUsuario: number, condominioId: number) {
+    const residente = await this.residenteDeSesion(idUsuario, condominioId);
+    return this.familiaresRepo.find({
+      where: { condominio_id: condominioId, residente: { id: residente.id } },
+      order: { nombre: 'ASC' },
+    });
+  }
+
+  /** El locatario registra un vehículo a su nombre o de uno de sus familiares. */
+  async crearMio(
+    idUsuario: number,
+    dto: CreateMiVehiculoDto,
+    condominioId: number,
+  ): Promise<Vehiculo> {
+    const residente = await this.residenteDeSesion(idUsuario, condominioId);
+    if (dto.id_familiar) {
+      const familiar = await this.familiaresRepo.findOne({
+        where: {
+          id: dto.id_familiar,
+          condominio_id: condominioId,
+          residente: { id: residente.id },
+        },
+      });
+      if (!familiar) {
+        throw new BadRequestException('Ese familiar no es tuyo.');
+      }
+    }
+    return this.create(
+      {
+        ...dto,
+        id_casa: residente.casa!.id,
+        id_residente: dto.id_familiar ? undefined : residente.id,
+        id_familiar: dto.id_familiar,
+      },
+      condominioId,
+    );
+  }
+
+  async create(
+    dto: CreateVehiculoDto,
+    condominioId: number,
+  ): Promise<Vehiculo> {
+    if (
+      (!!dto.id_residente && !!dto.id_familiar) ||
+      (!dto.id_residente && !dto.id_familiar)
+    ) {
+      throw new ConflictException(
+        'Debe seleccionar UN dueño: residente o familiar.',
+      );
     }
     await this.validarRelaciones(dto, condominioId);
 
@@ -70,9 +176,9 @@ export class VehiculosService {
         color: dto.color,
         tipo_vehiculo: dto.tipo_vehiculo,
         condominio_id: condominioId,
-        casa: { id: dto.id_casa } as any,
-        residente: dto.id_residente ? ({ id: dto.id_residente } as any) : null,
-        familiar: dto.id_familiar ? ({ id: dto.id_familiar } as any) : null,
+        casa: { id: dto.id_casa },
+        residente: dto.id_residente ? { id: dto.id_residente } : null,
+        familiar: dto.id_familiar ? { id: dto.id_familiar } : null,
       });
       return await this.vehiculosRepo.save(nuevo);
     } catch (error: any) {
@@ -80,7 +186,10 @@ export class VehiculosService {
       if (error.code === '23505') {
         throw new ConflictException('Patente ya registrada.');
       }
-      this.logger.error(`Error registrando vehículo: ${error?.message}`, error?.stack);
+      this.logger.error(
+        `Error registrando vehículo: ${error?.message}`,
+        error?.stack,
+      );
       throw new InternalServerErrorException('Error registrando vehículo.');
     }
   }
@@ -104,11 +213,18 @@ export class VehiculosService {
     return vehiculo;
   }
 
-  async update(id: number, dto: UpdateVehiculoDto, condominioId: number): Promise<Vehiculo> {
+  async update(
+    id: number,
+    dto: UpdateVehiculoDto,
+    condominioId: number,
+  ): Promise<Vehiculo> {
     const vehiculo = await this.findOne(id, condominioId);
     const { id_casa, id_residente, id_familiar, ...campos } = dto;
 
-    await this.validarRelaciones({ id_casa, id_residente, id_familiar }, condominioId);
+    await this.validarRelaciones(
+      { id_casa, id_residente, id_familiar },
+      condominioId,
+    );
 
     Object.assign(vehiculo, campos);
     if (id_casa) {

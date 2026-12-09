@@ -1,38 +1,48 @@
-import './common/timezone';
+import './common/utils/timezone';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filter';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { IoAdapter } from '@nestjs/platform-socket.io';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
 import { runPendingMigrations } from './database/run-migrations';
+import {
+  origenesPermitidos,
+  protegerCsrf,
+  revisarConfigCookie,
+} from './modules/auth/sesion-cookie';
 
 async function bootstrap() {
   // Migraciones automáticas (candado + fallo = no arrancar). Ver src/database/run-migrations.ts
   await runPendingMigrations();
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, {
+    rawBody: true, // firma HMAC del webhook de WhatsApp
+  });
 
   // === CORS para Front y WebSockets ===
-  const defaultOrigins = [
-    'http://localhost:4200',
-    'http://localhost:8100',
-    'https://front-end-gestcond.onrender.com',
-  ];
-  const origins = process.env.CORS_ORIGINS
-    ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
-    : defaultOrigins;
+  const origins = origenesPermitidos();
+
+  // Detrás de un proxy (Render, Nginx...) define TRUST_PROXY=1 para que los límites de intentos
+  // se cuenten por la IP de cada visitante y no por la del proxy.
+  const saltos = Number(process.env.TRUST_PROXY);
+  if (saltos > 0) app.getHttpAdapter().getInstance().set('trust proxy', saltos);
 
   // === Cabeceras de seguridad ===
   app.use(helmet());
 
   // === Validación global de DTO (class-validator) ===
-  app.useGlobalPipes(new ValidationPipe({
+  app.useGlobalPipes(
+    new ValidationPipe({
       transform: true,
       whitelist: true, // descarta propiedades que no están en el DTO
       forbidNonWhitelisted: true, // y responde 400 si llegan
-    }));
+    }),
+  );
+
+  // === CSRF: la sesión va en cookie, así que las peticiones que modifican datos deben venir de un origen permitido ===
+  app.use(protegerCsrf(origins));
 
   app.enableCors({
     origin: origins,
@@ -70,8 +80,16 @@ async function bootstrap() {
   const PORT = process.env.PORT || 3000;
   await app.listen(PORT);
 
-  console.log(`Servidor HTTP corriendo en puerto ${PORT}`);
-  if (swaggerEnabled) console.log(`Swagger disponible en: http://localhost:${PORT}/api`);
+  const logger = new Logger('Bootstrap');
+  logger.log(`Servidor HTTP corriendo en puerto ${PORT}`);
+  const cookie = revisarConfigCookie(origins);
+  logger.log(
+    `Cookie de sesión: httpOnly, Secure=${cookie.secure}, SameSite=${cookie.sameSite}` +
+      (cookie.domain ? `, Domain=${cookie.domain}` : ''),
+  );
+  cookie.advertencias.forEach((a) => logger.warn(a));
+  if (swaggerEnabled)
+    logger.log(`Swagger disponible en: http://localhost:${PORT}/api`);
 }
 
-bootstrap();
+void bootstrap();

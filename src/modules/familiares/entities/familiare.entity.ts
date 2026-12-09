@@ -8,7 +8,7 @@ import {
 
 import { ApiProperty } from '@nestjs/swagger';
 
-import { Residente } from '../../residentes/residente.entity';
+import { Residente } from '../../residentes/entities/residente.entity';
 
 @Entity('familiares')
 export class Familiar {

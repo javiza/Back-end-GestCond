@@ -1,10 +1,23 @@
-import { Controller, Get, Param, ParseIntPipe, Query, Delete, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Query,
+  Delete,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+} from '@nestjs/swagger';
 import { AuditoriaService } from './auditoria.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
-import { RolUsuario } from '../usuarios/usuarios.entity';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolUsuario } from '../usuarios/entities/usuarios.entity';
 import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Auditoría')
@@ -16,8 +29,13 @@ export class AuditoriaController {
 
   @Get()
   @Roles(RolUsuario.ADMINISTRADOR)
-  @ApiOperation({ summary: 'Listar todos los registros de auditoría (con filtros opcionales)' })
-  @ApiResponse({ status: 200, description: 'Listado de auditorías obtenido exitosamente' })
+  @ApiOperation({
+    summary: 'Listar todos los registros de auditoría (con filtros opcionales)',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Listado de auditorías obtenido exitosamente',
+  })
   findAll(
     @CondominioId() cid: number,
     @Query('tabla') tabla?: string,
@@ -37,7 +55,9 @@ export class AuditoriaController {
 
   @Delete('limpiar/:fecha')
   @Roles(RolUsuario.ADMINISTRADOR)
-  @ApiOperation({ summary: 'Eliminar registros de auditoría anteriores a una fecha' })
+  @ApiOperation({
+    summary: 'Eliminar registros de auditoría anteriores a una fecha',
+  })
   clear(@Param('fecha') fecha: string, @CondominioId() cid: number) {
     return this.service.clearOld(fecha, cid);
   }

@@ -1,0 +1,93 @@
+# Respaldo diario de la base de datos: volcar -> restaurar y comparar -> cifrar -> guardar fuera.
+# Configuración (secretos y variables): docs/RESPALDOS.md
+name: Respaldo de base de datos
+
+on:
+  schedule:
+    - cron: '17 7 * * *' # 07:17 UTC (04:17 en Chile en verano, 03:17 en invierno)
+  workflow_dispatch: {} # permite lanzarlo a mano
+
+permissions:
+  contents: read
+
+concurrency:
+  group: respaldo-bd
+  cancel-in-progress: false
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # PG_MAJOR = versión mayor de PostgreSQL de la BD en Render
+    container: postgres:${{ vars.PG_MAJOR || '18' }}
+    services:
+      restauracion: # BD desechable donde se prueba cada respaldo
+        image: postgres:${{ vars.PG_MAJOR || '18' }}
+        env:
+          POSTGRES_PASSWORD: desechable
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      HEARTBEAT_URL: ${{ secrets.BACKUP_HEARTBEAT_URL }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Instalar herramientas
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends age rclone curl ca-certificates > /dev/null
+
+      - name: Comprobar configuración
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          BUCKET: ${{ vars.BACKUP_BUCKET }}
+          ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+          KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          SECRET_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+        run: |
+          faltan=0
+          for v in DATABASE_URL BACKUP_AGE_RECIPIENT BUCKET ENDPOINT KEY_ID SECRET_KEY; do
+            [ -n "${!v}" ] || { echo "::error::Falta configurar $v (ver docs/RESPALDOS.md)"; faltan=1; }
+          done
+          [ -n "$HEARTBEAT_URL" ] || echo "::warning::Sin BACKUP_HEARTBEAT_URL: nadie avisará si el respaldo deja de ejecutarse."
+          exit $faltan
+
+      - name: Respaldar
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PGSSLMODE: require
+        run: ./scripts/db-backup.sh "$RUNNER_TEMP/respaldo"
+
+      - name: Probar la restauración
+        env:
+          TARGET_URL: postgres://postgres:desechable@restauracion:5432/postgres
+        run: ./scripts/db-restore.sh "$RUNNER_TEMP"/respaldo/*.dump
+
+      - name: Cifrar y guardar fuera del servidor
+        env:
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          BACKUP_DEST: dest:${{ vars.BACKUP_BUCKET }}/sentri
+          RCLONE_CONFIG_DEST_TYPE: s3
+          RCLONE_CONFIG_DEST_PROVIDER: Other
+          RCLONE_CONFIG_DEST_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+          RCLONE_CONFIG_DEST_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          RCLONE_S3_NO_CHECK_BUCKET: 'true'
+        run: ./scripts/db-publish.sh "$RUNNER_TEMP"/respaldo/*.dump
+
+      - name: Borrar copias sin cifrar
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/respaldo"
+
+      - name: Avisar resultado al monitor
+        if: always() && env.HEARTBEAT_URL != ''
+        env:
+          ESTADO: ${{ job.status }}
+        run: |
+          url="$HEARTBEAT_URL"
+          [ "$ESTADO" = "success" ] || url="$url/fail"
+          curl -fsS -m 20 --retry 3 "$url" > /dev/null

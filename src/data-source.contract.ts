@@ -15,9 +15,11 @@ export default new DataSource({
   ssl:
     process.env.DB_SSL === 'false'
       ? false
-      : { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED === 'true' },
+      : {
+          rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED === 'true',
+        },
   synchronize: false,
-  migrations: [__dirname + '/migrations-contract/*{.ts,.js}'],
+  migrations: [__dirname + '/database/migrations-contract/*{.ts,.js}'],
   migrationsTableName: 'typeorm_migrations_contract',
   migrationsTransactionMode: 'each',
 });

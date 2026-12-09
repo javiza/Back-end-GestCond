@@ -9,7 +9,9 @@ describe('AuditoriaController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AuditoriaController],
       providers: [AuditoriaService],
-    }).compile();
+    })
+      .useMocker(() => ({})) // dependencias simuladas: la prueba solo verifica que la clase se instancia
+      .compile();
 
     controller = module.get<AuditoriaController>(AuditoriaController);
   });

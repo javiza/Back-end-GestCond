@@ -7,7 +7,9 @@ describe('TurnosService', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [TurnosService],
-    }).compile();
+    })
+      .useMocker(() => ({})) // dependencias simuladas: la prueba solo verifica que la clase se instancia
+      .compile();
 
     service = module.get<TurnosService>(TurnosService);
   });

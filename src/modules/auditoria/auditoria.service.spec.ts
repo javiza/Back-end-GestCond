@@ -7,7 +7,9 @@ describe('AuditoriaService', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [AuditoriaService],
-    }).compile();
+    })
+      .useMocker(() => ({})) // dependencias simuladas: la prueba solo verifica que la clase se instancia
+      .compile();
 
     service = module.get<AuditoriaService>(AuditoriaService);
   });

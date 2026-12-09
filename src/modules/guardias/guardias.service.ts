@@ -9,12 +9,13 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Guardia } from './guardia.entity';
+import { Guardia } from './entities/guardia.entity';
 import { CreateGuardiaDto } from './dto/create-guardia.dto';
 import { UpdateGuardiaDto } from './dto/update-guardia.dto';
-import { EmpresaContratista } from '../empresas-contratistas/empresa-contratista.entity';
-import { Usuario } from '../usuarios/usuarios.entity';
+import { EmpresaContratista } from '../empresas-contratistas/entities/empresa-contratista.entity';
+import { Usuario } from '../usuarios/entities/usuarios.entity';
 import { esMiembroActivo } from '../../common/tenant/membresia';
+import { sincronizarAcceso } from '../usuarios/ficha-sync';
 
 @Injectable()
 export class GuardiasService {
@@ -49,18 +50,31 @@ export class GuardiasService {
   }
 
   /** La empresa debe ser del mismo condominio. */
-  private async empresaDelCondominio(id: number, condominioId: number): Promise<EmpresaContratista> {
-    const empresa = await this.empresasRepo.findOne({ where: { id, condominio_id: condominioId } });
+  private async empresaDelCondominio(
+    id: number,
+    condominioId: number,
+  ): Promise<EmpresaContratista> {
+    const empresa = await this.empresasRepo.findOne({
+      where: { id, condominio_id: condominioId },
+    });
     if (!empresa) {
-      throw new NotFoundException(`La empresa contratista con ID ${id} no existe.`);
+      throw new NotFoundException(
+        `La empresa contratista con ID ${id} no existe.`,
+      );
     }
     return empresa;
   }
 
   /** El usuario debe existir y tener membresía activa en el condominio (usuarios no lleva condominio_id). */
-  private async usuarioDelCondominio(id: number, condominioId: number): Promise<Usuario> {
+  private async usuarioDelCondominio(
+    id: number,
+    condominioId: number,
+  ): Promise<Usuario> {
     const usuario = await this.usuariosRepo.findOne({ where: { id } });
-    if (!usuario || !(await esMiembroActivo(this.guardiasRepo, id, condominioId))) {
+    if (
+      !usuario ||
+      !(await esMiembroActivo(this.guardiasRepo, id, condominioId))
+    ) {
       throw new NotFoundException(`El usuario con ID ${id} no existe.`);
     }
     return usuario;
@@ -72,14 +86,33 @@ export class GuardiasService {
       throw new ConflictException('RUT o correo ya existen.');
     }
     if (error?.code === '23514') {
-      throw new BadRequestException('El RUT no cumple el formato requerido (ej: 12345678-9).');
+      throw new BadRequestException(
+        'El RUT no cumple el formato requerido (ej: 12345678-9).',
+      );
     }
     // El trigger de integridad multi-tenant rechaza vínculos entre condominios distintos
     if (error?.code === 'P0001' || error?.code === '23503') {
-      throw new BadRequestException('Alguna de las relaciones indicadas no pertenece a tu condominio.');
+      throw new BadRequestException(
+        'Alguna de las relaciones indicadas no pertenece a tu condominio.',
+      );
     }
-    this.logger.error(`Error al ${accion} guardia: ${error?.message}`, error?.stack);
+    this.logger.error(
+      `Error al ${accion} guardia: ${error?.message}`,
+      error?.stack,
+    );
     throw new InternalServerErrorException(`Error al ${accion} el guardia.`);
+  }
+
+  /** Guarda la ficha y su acceso en una sola transacción: o cambian los dos o ninguno. */
+  private async guardarConAcceso(
+    guardia: Guardia,
+    condominioId: number,
+    reactivar = false,
+  ): Promise<void> {
+    await this.guardiasRepo.manager.transaction(async (em) => {
+      await em.save(guardia);
+      await sincronizarAcceso(em, 'guardia', guardia, condominioId, reactivar);
+    });
   }
 
   async create(dto: CreateGuardiaDto, condominioId: number): Promise<Guardia> {
@@ -90,15 +123,22 @@ export class GuardiasService {
       const existente = await this.guardiasRepo.findOne({
         where: [
           { rut: rutNormalizado, condominio_id: condominioId },
-          ...(dto.email ? [{ email: dto.email, condominio_id: condominioId }] : []),
+          ...(dto.email
+            ? [{ email: dto.email, condominio_id: condominioId }]
+            : []),
         ],
       });
       if (existente) {
-        throw new ConflictException('Ya existe un guardia con este RUT o correo.');
+        throw new ConflictException(
+          'Ya existe un guardia con este RUT o correo.',
+        );
       }
 
       const empresa = dto.id_empresa_contratista
-        ? await this.empresaDelCondominio(dto.id_empresa_contratista, condominioId)
+        ? await this.empresaDelCondominio(
+            dto.id_empresa_contratista,
+            condominioId,
+          )
         : null;
       const usuario = dto.id_usuario
         ? await this.usuarioDelCondominio(dto.id_usuario, condominioId)
@@ -130,6 +170,7 @@ export class GuardiasService {
         telefono: true,
         email: true,
         activo: true,
+        id_porteria: true,
         fecha_creacion: true,
       },
       relations: ['usuario', 'empresaContratista'],
@@ -149,19 +190,30 @@ export class GuardiasService {
     return guardia;
   }
 
-  async update(id: number, dto: UpdateGuardiaDto, condominioId: number): Promise<Guardia> {
+  async update(
+    id: number,
+    dto: UpdateGuardiaDto,
+    condominioId: number,
+  ): Promise<Guardia> {
     const guardia = await this.findOne(id, condominioId);
+    const estabaInactivo = guardia.activo === false;
 
     if (dto.nombre !== undefined) guardia.nombre = dto.nombre.trim();
     if (dto.rut !== undefined) guardia.rut = this.normalizeRutForDb(dto.rut);
-    if (dto.telefono !== undefined) guardia.telefono = dto.telefono?.trim() ?? null;
+    if (dto.telefono !== undefined)
+      guardia.telefono = dto.telefono?.trim() ?? null;
     if (dto.email !== undefined) guardia.email = dto.email?.trim() ?? null;
     if (dto.activo !== undefined) guardia.activo = dto.activo;
+    if (dto.puede_autorizar_excepciones !== undefined)
+      guardia.puede_autorizar_excepciones = dto.puede_autorizar_excepciones;
 
     // Empresa y usuario son nullable en BD: null limpia la relación
     if (dto.id_empresa_contratista !== undefined) {
       guardia.empresaContratista = dto.id_empresa_contratista
-        ? await this.empresaDelCondominio(dto.id_empresa_contratista, condominioId)
+        ? await this.empresaDelCondominio(
+            dto.id_empresa_contratista,
+            condominioId,
+          )
         : null;
     }
     if (dto.id_usuario !== undefined) {
@@ -171,7 +223,11 @@ export class GuardiasService {
     }
 
     try {
-      await this.guardiasRepo.save(guardia);
+      await this.guardarConAcceso(
+        guardia,
+        condominioId,
+        estabaInactivo && guardia.activo,
+      );
       return await this.findOne(id, condominioId);
     } catch (error: any) {
       return this.traducirErrorBd(error, 'actualizar');
@@ -181,6 +237,10 @@ export class GuardiasService {
   async remove(id: number, condominioId: number): Promise<void> {
     const guardia = await this.findOne(id, condominioId);
     guardia.activo = false;
-    await this.guardiasRepo.save(guardia);
+    try {
+      await this.guardarConAcceso(guardia, condominioId);
+    } catch (error: any) {
+      this.traducirErrorBd(error, 'eliminar');
+    }
   }
 }

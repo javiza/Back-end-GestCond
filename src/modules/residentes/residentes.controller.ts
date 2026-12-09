@@ -18,10 +18,10 @@ import {
 import { ResidentesService } from './residentes.service';
 import { CreateResidenteDto } from './dto/create-residente.dto';
 import { UpdateResidenteDto } from './dto/update-residente.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
-import { RolUsuario } from '../usuarios/usuarios.entity';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolUsuario } from '../usuarios/entities/usuarios.entity';
 import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Residentes')
@@ -42,7 +42,10 @@ export class ResidentesController {
   @Get()
   @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.GUARDIA)
   @ApiOperation({ summary: 'Listar todos los residentes del condominio' })
-  @ApiResponse({ status: 200, description: 'Listado de residentes obtenido correctamente.' })
+  @ApiResponse({
+    status: 200,
+    description: 'Listado de residentes obtenido correctamente.',
+  })
   findAll(@CondominioId() cid: number) {
     return this.service.findAll(cid);
   }
@@ -59,16 +62,26 @@ export class ResidentesController {
   @Put(':id')
   @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({ summary: 'Actualizar los datos de un residente' })
-  @ApiResponse({ status: 200, description: 'Residente actualizado correctamente.' })
+  @ApiResponse({
+    status: 200,
+    description: 'Residente actualizado correctamente.',
+  })
   @ApiResponse({ status: 404, description: 'Residente no encontrado.' })
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateResidenteDto, @CondominioId() cid: number) {
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateResidenteDto,
+    @CondominioId() cid: number,
+  ) {
     return this.service.update(id, dto, cid);
   }
 
   @Delete(':id')
   @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({ summary: 'Eliminar un residente del registro' })
-  @ApiResponse({ status: 200, description: 'Residente eliminado correctamente.' })
+  @ApiResponse({
+    status: 200,
+    description: 'Residente eliminado correctamente.',
+  })
   @ApiResponse({ status: 404, description: 'Residente no encontrado.' })
   remove(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
     return this.service.remove(id, cid);

@@ -1,7 +1,11 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Casa } from './casa.entity';
+import { Casa } from './entities/casa.entity';
 import { CreateCasaDto } from './dto/create-casa.dto';
 import { UpdateCasaDto } from './dto/update-casa.dto';
 
@@ -12,12 +16,12 @@ export class CasasService {
     private readonly repo: Repository<Casa>,
   ) {}
 
-  // Listar las casas del condominio (ordenadas por número)
+  // Listar las casas del condominio (ordenadas por dirección)
   findAll(condominioId: number) {
     return this.repo.find({
       where: { condominio_id: condominioId },
       relations: ['residentes', 'vehiculos'],
-      order: { numero: 'ASC' },
+      order: { direccion: 'ASC' },
     });
   }
 
@@ -31,13 +35,28 @@ export class CasasService {
     return casa;
   }
 
-  async create(dto: CreateCasaDto, condominioId: number) {
-    const existe = await this.repo.findOne({
-      where: { numero: dto.numero, condominio_id: condominioId },
-    });
-    if (existe) {
-      throw new BadRequestException(`Ya existe una casa con número ${dto.numero}`);
+  /** La dirección identifica a la casa: no puede repetirse en el condominio (sin distinguir mayúsculas). */
+  private async validarDireccionLibre(
+    direccion: string,
+    condominioId: number,
+    exceptoId?: number,
+  ) {
+    const qb = this.repo
+      .createQueryBuilder('c')
+      .where('c.condominio_id = :condominioId', { condominioId })
+      .andWhere('LOWER(TRIM(c.direccion)) = LOWER(TRIM(:direccion))', {
+        direccion,
+      });
+    if (exceptoId) qb.andWhere('c.id <> :exceptoId', { exceptoId });
+    if (await qb.getExists()) {
+      throw new BadRequestException(
+        `Ya existe una casa con la dirección ${direccion}`,
+      );
     }
+  }
+
+  async create(dto: CreateCasaDto, condominioId: number) {
+    await this.validarDireccionLibre(dto.direccion, condominioId);
 
     const nueva = this.repo.create({ ...dto, condominio_id: condominioId });
     return await this.repo.save(nueva);
@@ -46,13 +65,8 @@ export class CasasService {
   async update(id: number, dto: UpdateCasaDto, condominioId: number) {
     const casa = await this.findOne(id, condominioId);
 
-    if (dto.numero && dto.numero !== casa.numero) {
-      const repetida = await this.repo.findOne({
-        where: { numero: dto.numero, condominio_id: condominioId },
-      });
-      if (repetida) {
-        throw new BadRequestException(`El número ${dto.numero} ya está asignado a otra casa`);
-      }
+    if (dto.direccion) {
+      await this.validarDireccionLibre(dto.direccion, condominioId, casa.id);
     }
 
     Object.assign(casa, dto);

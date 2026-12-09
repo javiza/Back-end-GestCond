@@ -20,10 +20,10 @@ import {
 import { TrabajosService } from './trabajos.service';
 import { CreateTrabajoDto } from './dto/create-trabajo.dto';
 import { UpdateTrabajoDto } from './dto/update-trabajo.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
-import { RolUsuario } from '../usuarios/usuarios.entity';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolUsuario } from '../usuarios/entities/usuarios.entity';
 import { CondominioId } from '../../common/tenant/condominio-id.decorator';
 
 @ApiTags('Trabajos')
@@ -34,12 +34,12 @@ export class TrabajosController {
   constructor(private readonly service: TrabajosService) {}
 
   @Post()
-@Roles(RolUsuario.ADMINISTRADOR)
-@HttpCode(HttpStatus.CREATED)
-@ApiOperation({ summary: 'Registrar nuevo trabajo de personal interno' })
-create(@Body() dto: CreateTrabajoDto, @CondominioId() cid: number) {
-  return this.service.create(dto, cid);
-}
+  @Roles(RolUsuario.ADMINISTRADOR)
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Registrar nuevo trabajo de personal interno' })
+  create(@Body() dto: CreateTrabajoDto, @CondominioId() cid: number) {
+    return this.service.create(dto, cid);
+  }
 
   @Get()
   @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.GUARDIA)
@@ -75,6 +75,14 @@ create(@Body() dto: CreateTrabajoDto, @CondominioId() cid: number) {
     @CondominioId() cid: number,
   ) {
     return this.service.update(id, dto, cid);
+  }
+
+  @Post(':id/reenviar')
+  @Roles(RolUsuario.ADMINISTRADOR)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reenviar el aviso de WhatsApp al trabajador' })
+  reenviar(@Param('id', ParseIntPipe) id: number, @CondominioId() cid: number) {
+    return this.service.reenviar(id, cid);
   }
 
   @Delete(':id')

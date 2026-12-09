@@ -1,7 +1,7 @@
-import { registerDecorator, ValidationOptions, ValidationArguments } from 'class-validator';
+import { registerDecorator, ValidationOptions } from 'class-validator';
 
 export function IsRutChileno(validationOptions?: ValidationOptions) {
-  return function (object: Object, propertyName: string) {
+  return function (object: object, propertyName: string) {
     registerDecorator({
       name: 'isRutChileno',
       target: object.constructor,
@@ -23,7 +23,11 @@ export function IsRutChileno(validationOptions?: ValidationOptions) {
 
           const dvEsperado = 11 - (suma % 11);
           const dvFinal =
-            dvEsperado === 11 ? '0' : dvEsperado === 10 ? 'K' : dvEsperado.toString();
+            dvEsperado === 11
+              ? '0'
+              : dvEsperado === 10
+                ? 'K'
+                : dvEsperado.toString();
 
           return dvFinal.toUpperCase() === dv.toUpperCase();
         },

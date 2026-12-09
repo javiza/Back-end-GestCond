@@ -9,9 +9,13 @@ describe('RegistroIngresosAdminController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [RegistroIngresosAdminController],
       providers: [RegistroIngresosAdminService],
-    }).compile();
+    })
+      .useMocker(() => ({})) // dependencias simuladas: la prueba solo verifica que la clase se instancia
+      .compile();
 
-    controller = module.get<RegistroIngresosAdminController>(RegistroIngresosAdminController);
+    controller = module.get<RegistroIngresosAdminController>(
+      RegistroIngresosAdminController,
+    );
   });
 
   it('should be defined', () => {

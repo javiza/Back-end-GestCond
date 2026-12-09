@@ -2,17 +2,25 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository, SelectQueryBuilder } from 'typeorm';
+import {
+  DataSource,
+  FindOptionsSelect,
+  Raw,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
 import * as bcrypt from 'bcryptjs';
-import { Usuario } from './usuarios.entity';
+import { RolUsuario, Usuario } from './entities/usuarios.entity';
 import { CreateUsuarioDto } from './dto/create-usuario.dto';
 import { UpdateUsuarioDto } from './dto/update-usuario.dto';
-import { Guardia } from '../guardias/guardia.entity';
+import { Guardia } from '../guardias/entities/guardia.entity';
+import { sincronizarFicha, TipoFicha } from './ficha-sync';
 
 const COLUMNAS_PUBLICAS = [
   'u.id',
@@ -45,7 +53,9 @@ export class UsuariosService {
    * usuarios no tiene condominio_id: el tenant está en usuario_condominio.
    * Se filtra con EXISTS (no con JOIN) para no duplicar filas si hubiera varias membresías.
    */
-  private consultaDelCondominio(condominioId: number): SelectQueryBuilder<Usuario> {
+  private consultaDelCondominio(
+    condominioId: number,
+  ): SelectQueryBuilder<Usuario> {
     return this.usuariosRepo
       .createQueryBuilder('u')
       .select(COLUMNAS_PUBLICAS)
@@ -57,7 +67,10 @@ export class UsuariosService {
   }
 
   /** ¿Tiene el usuario membresía activa en algún OTRO condominio? */
-  private async tieneOtrosCondominios(usuarioId: number, condominioId: number): Promise<boolean> {
+  private async tieneOtrosCondominios(
+    usuarioId: number,
+    condominioId: number,
+  ): Promise<boolean> {
     const filas = await this.dataSource.query(
       `SELECT 1 FROM usuario_condominio
         WHERE usuario_id = $1 AND condominio_id <> $2 AND activo = TRUE LIMIT 1`,
@@ -66,13 +79,24 @@ export class UsuariosService {
     return filas.length > 0;
   }
 
+  /** Los locatarios y guardias necesitan además su ficha (residente o guardia) en el condominio. */
+  private tipoFicha(rol: RolUsuario): TipoFicha | null {
+    if (rol === RolUsuario.LOCATARIO) return 'locatario';
+    if (rol === RolUsuario.GUARDIA) return 'guardia';
+    return null;
+  }
+
   /** Crea el usuario y su membresía en el condominio del administrador, en una sola transacción. */
   async create(dto: CreateUsuarioDto, condominioId: number): Promise<Usuario> {
-    const hashedPassword = await bcrypt.hash(dto.password, 10);
+    const { id_casa, ...datos } = dto;
+    if (datos.rol === RolUsuario.LOCATARIO && !id_casa) {
+      throw new BadRequestException('Debes seleccionar la casa del locatario.');
+    }
+    const hashedPassword = await bcrypt.hash(datos.password, 10);
     try {
       return await this.dataSource.transaction(async (em) => {
         const guardado = await em.save(
-          em.create(Usuario, { ...dto, password: hashedPassword }),
+          em.create(Usuario, { ...datos, password: hashedPassword }),
         );
         // Un trigger transitorio (hasta la migración "contract") da membresía en el condominio #1:
         // se descarta cualquier otra y se deja solo la de este condominio.
@@ -86,9 +110,17 @@ export class UsuariosService {
            ON CONFLICT (usuario_id, condominio_id) DO UPDATE SET es_principal = TRUE, activo = TRUE`,
           [guardado.id, condominioId],
         );
+        const tipo = this.tipoFicha(datos.rol);
+        if (tipo) {
+          await sincronizarFicha(em, tipo, guardado, condominioId, {
+            yaTeniaRol: false,
+            idCasa: id_casa,
+          });
+        }
         return this.sinPassword(guardado);
       });
     } catch (error: any) {
+      if (error instanceof HttpException) throw error;
       if (error.code === '23505') {
         throw new ConflictException({
           statusCode: 409,
@@ -96,7 +128,9 @@ export class UsuariosService {
           error: 'Conflict',
         });
       }
-      throw new InternalServerErrorException('Error interno al crear el usuario.');
+      throw new InternalServerErrorException(
+        'Error interno al crear el usuario.',
+      );
     }
   }
 
@@ -125,10 +159,21 @@ export class UsuariosService {
   async findSelf(id: number): Promise<Usuario> {
     const usuario = await this.usuariosRepo.findOne({
       where: { id },
-      select: ['id', 'nombre', 'rut', 'email', 'rol', 'activo', 'fecha_creacion'],
+      select: [
+        'id',
+        'nombre',
+        'rut',
+        'email',
+        'rol',
+        'activo',
+        'fecha_creacion',
+      ],
     });
     if (!usuario) {
-      throw new NotFoundException({ statusCode: 404, message: `Usuario con ID ${id} no encontrado.` });
+      throw new NotFoundException({
+        statusCode: 404,
+        message: `Usuario con ID ${id} no encontrado.`,
+      });
     }
     return usuario;
   }
@@ -141,21 +186,35 @@ export class UsuariosService {
     });
   }
 
-  /** Login: la identidad (email) es global en la plataforma, no pertenece a un condominio. */
+  /**
+   * Login: la identidad (email) es global en la plataforma, no pertenece a un condominio.
+   * No distingue mayúsculas: primero busca el correo exacto y, si no está, acepta la única
+   * coincidencia ignorando mayúsculas (con dos o más no se adivina).
+   */
   async findByEmail(email: string): Promise<Usuario | null> {
-    return await this.usuariosRepo.findOne({
+    const select: FindOptionsSelect<Usuario> = {
+      id: true,
+      nombre: true,
+      rut: true,
+      email: true,
+      password: true, // necesario para validación de login
+      rol: true,
+      activo: true,
+      token_version: true,
+    };
+    const exacto = await this.usuariosRepo.findOne({
       where: { email },
-      select: [
-        'id',
-        'nombre',
-        'rut',
-        'email',
-        'password', // necesario para validación de login
-        'rol',
-        'activo',
-        'token_version',
-      ],
+      select,
     });
+    if (exacto) return exacto;
+    const parecidos = await this.usuariosRepo.find({
+      where: {
+        email: Raw((columna) => `LOWER(${columna}) = LOWER(:email)`, { email }),
+      },
+      select,
+      take: 2,
+    });
+    return parecidos.length === 1 ? parecidos[0] : null;
   }
 
   async update(
@@ -177,28 +236,57 @@ export class UsuariosService {
 
     const usuario = await this.usuariosRepo.findOne({ where: { id } });
     if (!usuario) {
-      throw new NotFoundException({ statusCode: 404, message: `Usuario con ID ${id} no encontrado.` });
+      throw new NotFoundException({
+        statusCode: 404,
+        message: `Usuario con ID ${id} no encontrado.`,
+      });
     }
 
     if (actorId === id && dto.rol && dto.rol !== usuario.rol) {
       throw new BadRequestException('No puedes cambiar tu propio rol.');
     }
 
-    const { password, ...resto } = dto;
-    const cambiaRol = !!dto.rol && dto.rol !== usuario.rol;
+    const { password, id_casa, ...resto } = dto;
+    const rolAnterior = usuario.rol;
+    const cambiaRol = !!dto.rol && dto.rol !== rolAnterior;
     Object.assign(usuario, resto);
     if (password) {
       usuario.password = await bcrypt.hash(password, 10);
     }
 
     try {
-      const guardado = await this.usuariosRepo.save(usuario);
-      // Cambiar la clave o el rol cierra las sesiones abiertas de ese usuario.
-      if (password || cambiaRol) {
-        await this.usuariosRepo.increment({ id }, 'token_version', 1);
-      }
-      return this.sinPassword(guardado);
+      return await this.dataSource.transaction(async (em) => {
+        const guardado = await em.save(Usuario, usuario);
+        // Cambiar la clave o el rol cierra las sesiones abiertas de ese usuario.
+        if (password || cambiaRol) {
+          await em.increment(Usuario, { id }, 'token_version', 1);
+        }
+        // Si deja de ser guardia pierde el acceso como tal; si deja de ser locatario, se desvincula
+        if (cambiaRol && rolAnterior === RolUsuario.GUARDIA) {
+          await em.query(
+            `UPDATE guardias SET activo = FALSE, id_usuario = NULL
+              WHERE id_usuario = $1 AND condominio_id = $2`,
+            [id, condominioId],
+          );
+        }
+        if (cambiaRol && rolAnterior === RolUsuario.LOCATARIO) {
+          await em.query(
+            `UPDATE residentes SET id_usuario = NULL
+              WHERE id_usuario = $1 AND condominio_id = $2`,
+            [id, condominioId],
+          );
+        }
+        const tipo = this.tipoFicha(guardado.rol);
+        if (tipo) {
+          await sincronizarFicha(em, tipo, guardado, condominioId, {
+            yaTeniaRol: !cambiaRol,
+            idCasa: id_casa,
+          });
+        }
+        return this.sinPassword(guardado);
+      });
     } catch (error: any) {
+      if (error instanceof HttpException) throw error;
       if (error.code === '23505') {
         throw new ConflictException({
           statusCode: 409,
@@ -206,7 +294,9 @@ export class UsuariosService {
           error: 'Conflict',
         });
       }
-      throw new InternalServerErrorException('Error interno al actualizar el usuario.');
+      throw new InternalServerErrorException(
+        'Error interno al actualizar el usuario.',
+      );
     }
   }
 
@@ -215,7 +305,11 @@ export class UsuariosService {
    * otra membresía activa se desactiva el usuario completo (así no se le quita el acceso a otro
    * condominio donde sigue activo).
    */
-  async remove(id: number, condominioId: number, actorId?: number): Promise<Usuario> {
+  async remove(
+    id: number,
+    condominioId: number,
+    actorId?: number,
+  ): Promise<Usuario> {
     const usuario = await this.findOne(id, condominioId);
     if (actorId === id) {
       throw new BadRequestException('No puedes desactivar tu propio usuario.');
@@ -226,6 +320,12 @@ export class UsuariosService {
         `UPDATE usuario_condominio SET activo = FALSE WHERE usuario_id = $1 AND condominio_id = $2`,
         [id, condominioId],
       );
+      if (usuario.rol === RolUsuario.GUARDIA) {
+        await em.query(
+          `UPDATE guardias SET activo = FALSE WHERE id_usuario = $1 AND condominio_id = $2`,
+          [id, condominioId],
+        );
+      }
       const restantes = await em.query(
         `SELECT 1 FROM usuario_condominio WHERE usuario_id = $1 AND activo = TRUE LIMIT 1`,
         [id],

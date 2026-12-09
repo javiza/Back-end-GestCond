@@ -9,6 +9,17 @@ export class UpdateGuardiaDto extends PartialType(CreateGuardiaDto) {
     description: 'Indica si el guardia sigue activo en el sistema.',
   })
   @IsOptional()
-  @IsBoolean({ message: 'El campo "activo" debe ser un valor booleano (true o false).' })
+  @IsBoolean({
+    message: 'El campo "activo" debe ser un valor booleano (true o false).',
+  })
   activo?: boolean;
+
+  @ApiPropertyOptional({
+    example: false,
+    description:
+      'Permiso del guardia para autorizar excepciones del procedimiento de acceso.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  puede_autorizar_excepciones?: boolean;
 }

@@ -7,7 +7,7 @@ import {
   IsInt,
   Matches,
 } from 'class-validator';
-  //DTO para validar un código QR escaneado por el guardia.
+//DTO para validar un código QR escaneado por el guardia.
 export class ValidarQRDto {
   @ApiProperty({
     example: 'QR-ABCD1234',
@@ -42,7 +42,9 @@ export class ValidarQRDto {
     description: 'RUT chileno válido, formato 12345678-9.',
   })
   @IsOptional()
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, { message: 'RUT inválido. Ejemplo: 12345678-9.' })
+  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
+    message: 'RUT inválido. Ejemplo: 12345678-9.',
+  })
   rut?: string;
 
   @ApiProperty({
@@ -73,4 +75,12 @@ export class ValidarQRDto {
   @IsOptional()
   @IsInt({ message: 'El id_guardia debe ser un número entero.' })
   id_guardia?: number;
+}
+
+/** Consulta de un QR sin usarlo (paso previo a confirmar el ingreso). */
+export class ConsultarQrDto {
+  @ApiProperty({ example: 'QR-ABCD1234' })
+  @IsString({ message: 'El código QR debe ser texto.' })
+  @IsNotEmpty({ message: 'El código QR es obligatorio.' })
+  codigo_qr: string;
 }

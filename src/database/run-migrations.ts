@@ -32,11 +32,15 @@ export async function runPendingMigrations(): Promise<void> {
   const lockRunner = dataSource.createQueryRunner();
   await lockRunner.connect();
   try {
-    const t = await lockRunner.query(`SELECT to_regclass('public.usuarios') AS t`);
+    const t = await lockRunner.query(
+      `SELECT to_regclass('public.usuarios') AS t`,
+    );
     const vacia = !t[0].t;
-    const permitirBootstrap = (
-      process.env.BOOTSTRAP_EMPTY_DB ?? (process.env.NODE_ENV === 'production' ? 'false' : 'true')
-    ).toLowerCase() === 'true';
+    const permitirBootstrap =
+      (
+        process.env.BOOTSTRAP_EMPTY_DB ??
+        (process.env.NODE_ENV === 'production' ? 'false' : 'true')
+      ).toLowerCase() === 'true';
     if (vacia && !permitirBootstrap) {
       throw new Error(
         'La base de datos está vacía (no existe la tabla usuarios). Restaura primero el respaldo ' +
@@ -50,7 +54,9 @@ export async function runPendingMigrations(): Promise<void> {
     try {
       if (vacia) {
         // reconfirmar dentro del candado (otra instancia pudo inicializarla mientras esperábamos)
-        const aun = await lockRunner.query(`SELECT to_regclass('public.usuarios') AS t`);
+        const aun = await lockRunner.query(
+          `SELECT to_regclass('public.usuarios') AS t`,
+        );
         if (!aun[0].t) await inicializarBdVacia(dataSource, log);
       }
       const pendientes = await dataSource.showMigrations();
@@ -59,11 +65,15 @@ export async function runPendingMigrations(): Promise<void> {
         return;
       }
       log.log('Hay migraciones pendientes; ejecutando...');
-      const ejecutadas = await dataSource.runMigrations({ transaction: 'each' });
+      const ejecutadas = await dataSource.runMigrations({
+        transaction: 'each',
+      });
       for (const m of ejecutadas) log.log(`✔ ${m.name}`);
       log.log(`Migraciones completadas (${ejecutadas.length}).`);
     } finally {
-      await lockRunner.query(`SELECT pg_advisory_unlock($1)`, [MIGRATION_LOCK_KEY]);
+      await lockRunner.query(`SELECT pg_advisory_unlock($1)`, [
+        MIGRATION_LOCK_KEY,
+      ]);
     }
   } finally {
     await lockRunner.release();
@@ -78,7 +88,10 @@ export async function runPendingMigrations(): Promise<void> {
  * migraciones multi-tenant crean el condominio inicial. Nunca se ejecuta si ya existe la tabla
  * usuarios, y nunca sobre una BD con datos.
  */
-async function inicializarBdVacia(principal: DataSource, log: Logger): Promise<void> {
+async function inicializarBdVacia(
+  principal: DataSource,
+  log: Logger,
+): Promise<void> {
   log.warn('BD vacía: creando esquema base (instalación nueva)...');
   const base = new DataSource({
     ...(principal.options as any),

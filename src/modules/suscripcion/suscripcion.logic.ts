@@ -1,0 +1,198 @@
+/** Lógica pura (sin BD ni red) de la suscripción: fácil de probar. */
+
+export type EstadoSuscripcion =
+  | 'TRIAL'
+  | 'ACTIVE'
+  | 'PAST_DUE'
+  | 'SUSPENDED'
+  | 'CANCELLED'
+  | 'EXPIRED';
+
+export const DIAS_TRIAL = Number(process.env.SUSCRIPCION_DIAS_TRIAL || 14);
+/** Cobros fallidos permitidos antes de suspender (1 intento por día). */
+export const MAX_INTENTOS_COBRO = 4;
+/** El cron corre cada hora: se tolera ese desfase tras terminar la prueba antes de bloquear. */
+export const HOLGURA_CRON_MS = 2 * 60 * 60 * 1000;
+const MS_DIA = 24 * 60 * 60 * 1000;
+
+export interface FilaSuscripcion {
+  id: number;
+  condominio_id: number;
+  estado: EstadoSuscripcion;
+  modalidad_registro: 'TRIAL' | 'PAGAR_AHORA';
+  fin_trial: Date | null;
+  periodo_actual_inicio: Date | null;
+  periodo_actual_fin: Date | null;
+  proximo_intento_cobro: Date | null;
+  proveedor_cliente_id: string | null;
+  tarjeta_marca: string | null;
+  tarjeta_ultimos4: string | null;
+  tarjeta_registrada_en: Date | null;
+  intentos_cobro: number;
+  cancelar_al_fin_periodo: boolean;
+  precio_mensual: string | number | null;
+  plan_codigo: string;
+  plan_nombre: string;
+}
+
+export interface Acceso {
+  bloqueado: boolean;
+  codigo?: 'TARJETA_REQUERIDA' | 'TRIAL_VENCIDO' | 'SUSCRIPCION_INACTIVA';
+  mensaje?: string;
+}
+
+export const tieneTarjeta = (f: FilaSuscripcion): boolean =>
+  !!f.proveedor_cliente_id && !!f.tarjeta_registrada_en;
+
+/** Suscripciones anteriores al cobro: ACTIVE, sin tarjeta, sin periodo ni cobro programado => exentas. */
+export const esExenta = (f: FilaSuscripcion): boolean =>
+  f.estado === 'ACTIVE' &&
+  !f.proveedor_cliente_id &&
+  !f.periodo_actual_fin &&
+  !f.proximo_intento_cobro;
+
+/** Decide si el condominio puede usar la plataforma. */
+export function evaluarAcceso(
+  f: FilaSuscripcion | null,
+  ahora: Date = new Date(),
+): Acceso {
+  if (!f || esExenta(f)) return { bloqueado: false };
+
+  switch (f.estado) {
+    case 'TRIAL': {
+      if (!tieneTarjeta(f)) {
+        return {
+          bloqueado: true,
+          codigo: 'TARJETA_REQUERIDA',
+          mensaje:
+            'Registra una tarjeta para comenzar tu prueba gratuita. No se cobra nada hasta que termine.',
+        };
+      }
+      const fin = f.fin_trial ? new Date(f.fin_trial).getTime() : 0;
+      if (fin && fin + HOLGURA_CRON_MS < ahora.getTime()) {
+        return {
+          bloqueado: true,
+          codigo: 'TRIAL_VENCIDO',
+          mensaje: 'Tu prueba gratuita terminó. Activa tu plan para continuar.',
+        };
+      }
+      return { bloqueado: false };
+    }
+    case 'ACTIVE':
+    case 'PAST_DUE': // periodo de gracia: se reintenta el cobro 1 vez al día
+      return { bloqueado: false };
+    default:
+      return {
+        bloqueado: true,
+        codigo: 'SUSCRIPCION_INACTIVA',
+        mensaje:
+          'La suscripción de tu condominio está inactiva. El administrador debe regularizar el pago.',
+      };
+  }
+}
+
+/** Suma un mes calendario sin desbordar (31 ene + 1 mes = 28/29 feb). */
+export function sumarMes(d: Date): Date {
+  const r = new Date(d.getTime());
+  const dia = r.getDate();
+  r.setDate(1);
+  r.setMonth(r.getMonth() + 1);
+  const ultimo = new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate();
+  r.setDate(Math.min(dia, ultimo));
+  return r;
+}
+
+/**
+ * Periodo que cubre un cobro exitoso. En renovaciones (ACTIVE/PAST_DUE) se encadena desde el fin del
+ * periodo anterior para no desplazar la fecha de cobro; si el atraso es grande, parte desde hoy.
+ */
+export function calcularPeriodo(
+  f: Pick<FilaSuscripcion, 'estado' | 'periodo_actual_fin'>,
+  ahora: Date = new Date(),
+): { desde: Date; hasta: Date } {
+  let desde = ahora;
+  if (
+    (f.estado === 'ACTIVE' || f.estado === 'PAST_DUE') &&
+    f.periodo_actual_fin
+  ) {
+    const fin = new Date(f.periodo_actual_fin);
+    if (ahora.getTime() - fin.getTime() <= 5 * MS_DIA) desde = fin;
+  }
+  return { desde, hasta: sumarMes(desde) };
+}
+
+/** Días antes del término del plan en que se avisa al administrador. */
+export const DIAS_AVISO_TERMINO: readonly number[] = [2, 1];
+
+export interface AvisoTermino {
+  /** Identifica este aviso (cambia con la fecha y los días): el front recuerda cuál se cerró. */
+  clave: string;
+  dias_restantes: number;
+  tipo: 'PRUEBA' | 'PLAN';
+  fecha_termino: Date;
+  /** AUTOMATICA: se cobrará solo; NO_RENUEVA: se canceló; PENDIENTE: no hay cobro programado. */
+  renovacion: 'AUTOMATICA' | 'NO_RENUEVA' | 'PENDIENTE';
+}
+
+const diaChile = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Santiago',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * Aviso de plan por terminar. Se cuentan días de calendario en Chile (no bloques de 24 h): un plan
+ * que termina el día 30 avisa durante todo el 28 ("en 2 días") y todo el 29 ("mañana").
+ */
+export function avisoTermino(
+  f: FilaSuscripcion,
+  cobrosHabilitados: boolean,
+  ahora: Date = new Date(),
+): AvisoTermino | null {
+  const fin =
+    f.estado === 'TRIAL'
+      ? f.fin_trial
+      : f.estado === 'ACTIVE'
+        ? f.periodo_actual_fin
+        : null;
+  if (!fin) return null;
+  const termino = new Date(fin);
+  // las fechas 'AAAA-MM-DD' se interpretan en UTC: la resta no sufre cambios de horario
+  const dia = (d: Date) => Date.parse(diaChile.format(d));
+  const dias = Math.round((dia(termino) - dia(ahora)) / MS_DIA);
+  if (!DIAS_AVISO_TERMINO.includes(dias)) return null;
+
+  let renovacion: AvisoTermino['renovacion'] = 'PENDIENTE';
+  if (cobrosHabilitados) {
+    if (f.cancelar_al_fin_periodo) renovacion = 'NO_RENUEVA';
+    else if (tieneTarjeta(f)) renovacion = 'AUTOMATICA';
+  }
+  return {
+    clave: `${f.id}.${diaChile.format(termino)}.${dias}`,
+    dias_restantes: dias,
+    tipo: f.estado === 'TRIAL' ? 'PRUEBA' : 'PLAN',
+    fecha_termino: termino,
+    renovacion,
+  };
+}
+
+/** Qué pasa con la suscripción tras un cobro automático rechazado. */
+export function resultadoFallo(
+  f: Pick<FilaSuscripcion, 'estado' | 'intentos_cobro'>,
+  ahora: Date = new Date(),
+): {
+  estado: EstadoSuscripcion;
+  intentos: number;
+  proximoIntento: Date | null;
+} {
+  const intentos = f.intentos_cobro + 1;
+  if (intentos >= MAX_INTENTOS_COBRO) {
+    return { estado: 'SUSPENDED', intentos, proximoIntento: null };
+  }
+  return {
+    estado: 'PAST_DUE',
+    intentos,
+    proximoIntento: new Date(ahora.getTime() + MS_DIA),
+  };
+}
