@@ -16,6 +16,7 @@ import {
 import { RegistrosIngresosService } from './registros-ingreso.service';
 import { CreateRegistroIngresoDto } from './dto/create-registro_ingreso.dto';
 import { UpdateRegistroIngresoDto } from './dto/update-registro-ingreso.dto';
+import { AcompananteDto } from '../autorizacion_qr/dto/acompanante.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -110,6 +111,31 @@ export class RegistrosIngresosController {
   ) {
     // El guardia sale siempre del token: nunca del cuerpo de la petición.
     return await this.service.create(dto, req.user?.id_guardia ?? null, cid);
+  }
+
+  // POST - Sumar a una persona que llegó en el mismo vehículo de un ingreso ya registrado
+  @Post(':id/acompanantes')
+  @Roles(RolUsuario.GUARDIA)
+  @ApiOperation({
+    summary: 'Agregar un acompañante (nombre y RUT opcional) a un ingreso',
+    description:
+      'Queda ligado al registro principal y a la patente del vehículo. Solo mientras el vehículo no registre salida.',
+  })
+  @ApiParam({ name: 'id', example: 1 })
+  @ApiBody({ type: AcompananteDto })
+  async agregarAcompanante(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AcompananteDto,
+    @Request() req,
+    @CondominioId() cid: number,
+  ) {
+    const [registro] = await this.service.agregarAcompanantes(
+      id,
+      [dto],
+      req.user?.id_guardia ?? null,
+      cid,
+    );
+    return registro;
   }
 
   // PUT - Actualizar registro existente

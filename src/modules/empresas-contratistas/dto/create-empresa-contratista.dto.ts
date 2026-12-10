@@ -7,6 +7,7 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
 //DTO para crear una nueva empresa contratista en el sistema del condominio.
 export class CreateEmpresaContratistaDto {
   @ApiProperty({
@@ -27,13 +28,12 @@ export class CreateEmpresaContratistaDto {
   nombre_empresa: string;
 
   @ApiProperty({
-    example: '12345678-9',
+    example: '12345678-5',
     description: 'RUT chileno válido con guion',
   })
   @IsNotEmpty({ message: 'El RUT es obligatorio.' })
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
-    message: 'El RUT debe tener un formato válido (ejemplo: 12345678-9).',
-  })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'El RUT debe tener un formato válido (ejemplo: 12345678-5).' })
   rut: string;
 
   @ApiPropertyOptional({

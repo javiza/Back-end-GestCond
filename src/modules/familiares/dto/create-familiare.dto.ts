@@ -6,11 +6,11 @@ import {
   Length,
   IsInt,
   Min,
-  Matches,
-} from 'class-validator';
+  } from 'class-validator';
 
 import { ApiProperty } from '@nestjs/swagger';
 
+import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
 export class CreateFamiliareDto {
   @ApiProperty({
     example: 'Juan Pérez',
@@ -22,15 +22,14 @@ export class CreateFamiliareDto {
   nombre!: string;
 
   @ApiProperty({
-    example: '12345678-9',
+    example: '12345678-5',
     required: false,
     description: 'RUT del familiar',
   })
   @IsOptional()
   @IsString()
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
-    message: 'Formato de RUT inválido.',
-  })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'Formato de RUT inválido.' })
   rut?: string;
 
   @ApiProperty({

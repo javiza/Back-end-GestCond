@@ -72,10 +72,10 @@ export class VerificarSesionDto {
   @IsIn(TIPOS_SESION)
   tipo!: TipoSesion;
 
-  @ApiProperty({ example: '12345678-9' })
+  @ApiProperty({ example: '12345678-5' })
   @IsString()
   @Matches(/^\d{1,3}(\.?\d{3}){2}-[\dKk]$|^\d{7,8}-[\dKk]$/, {
-    message: 'El RUT no tiene un formato válido (ej: 12345678-9)',
+    message: 'El RUT no tiene un formato válido (ej: 12345678-5)',
   })
   rut!: string;
 

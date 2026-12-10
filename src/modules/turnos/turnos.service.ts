@@ -49,7 +49,8 @@ export class TurnosService {
 
   /**
    * Valida y devuelve los guardias de apoyo: deben ser del condominio, sin repetirse, distintos
-   * del guardia a cargo y sin formar parte de otro turno en curso.
+   * del guardia a cargo y sin formar parte de otro turno en curso. Da igual a qué portería
+   * estén asignados: si no están trabajando en ningún turno, están disponibles.
    */
   private async guardiasDeApoyo(
     ids: number[] | undefined,
@@ -69,6 +70,8 @@ export class TurnosService {
       );
     }
 
+    // Un guardia asignado a otra portería también puede ser de apoyo aquí mientras no esté en
+    // ningún turno en curso (lo comprueban los controles de ocupación de más abajo).
     const ocupados = await this.repo.find({
       where: {
         id_guardia: In(unicos),

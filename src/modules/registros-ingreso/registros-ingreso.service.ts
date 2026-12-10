@@ -21,6 +21,19 @@ import { RegistrosGateway } from './registros.gateway';
 import { KAFKA_SERVICE } from '../../kafka/kafka.module';
 import { Topics } from '../../kafka/topics';
 import { turnoComoRondero } from '../turnos/guardia-ronda';
+import { AcompananteDto } from '../autorizacion_qr/dto/acompanante.dto';
+import { MAX_ACOMPANANTES_QR } from '../autorizacion_qr/dto/create-autorizacion_qr.dto';
+import { conPorteria } from './porteria.util';
+
+/** RUT sin puntos y en mayúscula; si no tiene formato válido se descarta (es un dato opcional). */
+function limpiarRut(rut?: string | null): string | null {
+  if (!rut) return null;
+  const r = rut
+    .replace(/\./g, '')
+    .replace(/[^0-9kK-]/g, '')
+    .toUpperCase();
+  return /^[0-9]{7,8}-[0-9K]$/.test(r) ? r : null;
+}
 
 @Injectable()
 export class RegistrosIngresosService implements OnModuleInit {
@@ -90,6 +103,8 @@ export class RegistrosIngresosService implements OnModuleInit {
         tipoVisita: 'delivery',
         alertaDelivery: false,
         fechaHoraSalida: IsNull(),
+        // Un acompañante no genera su propia alerta: el cronómetro es del registro principal
+        idRegistroPrincipal: IsNull(),
       },
     });
 
@@ -109,12 +124,13 @@ export class RegistrosIngresosService implements OnModuleInit {
     limite?: number,
   ): Promise<RegistroIngreso[]> {
     try {
-      return await this.repo.find({
+      const registros = await this.repo.find({
         where: { condominio_id: condominioId },
         relations: ['autorizacionQR', 'guardia'],
         order: { fechaHoraIngreso: 'DESC' },
         take: limite,
       });
+      return await conPorteria(this.repo, registros, condominioId);
     } catch {
       throw new InternalServerErrorException(
         'Error al obtener los registros de ingreso.',
@@ -308,7 +324,28 @@ export class RegistrosIngresosService implements OnModuleInit {
           : null,
       });
 
-      const guardado = await this.repo.save(nuevo);
+      const acompanantes = (dto.acompanantes ?? []).filter((a) =>
+        a?.nombre?.trim(),
+      );
+      let guardado: RegistroIngreso;
+      if (!acompanantes.length) {
+        guardado = await this.repo.save(nuevo);
+      } else {
+        // Entra el vehículo con todos sus ocupantes o no entra ninguno.
+        guardado = await this.repo.manager.transaction(async (em) => {
+          const principal = await em.save(nuevo);
+          await em.save(
+            acompanantes.map((a) =>
+              this.repo.create({
+                ...this.datosDeAcompanante(principal, a),
+                guardia,
+                fechaHoraIngreso: fechaChile,
+              }),
+            ),
+          );
+          return principal;
+        });
+      }
 
       const registro = await this.repo.findOne({
         where: { id: guardado.id },
@@ -320,12 +357,122 @@ export class RegistrosIngresosService implements OnModuleInit {
           'No se pudo recuperar el registro recién creado',
         );
 
-      this.gateway.emitirNuevoRegistro(registro);
+      this.gateway.emitirNuevoRegistro(await this.paraEmitir(registro));
       this.publicarIngreso(registro);
+      if (acompanantes.length) await this.avisarAcompanantes(registro.id);
 
       return registro;
     } catch (error: any) {
       // Los errores HTTP esperados (400, 404...) se devuelven tal cual; antes todo se convertía en 500.
+      if (error instanceof HttpException) throw error;
+      this.logger.error(error?.message, error?.stack);
+      throw new InternalServerErrorException('Error interno del servidor');
+    }
+  }
+
+  /**
+   * Datos de un acompañante: lo del vehículo y de la visita se copia del registro principal
+   * (misma patente, destino, autorizante, portería y QR); solo el nombre y el RUT son propios.
+   */
+  private datosDeAcompanante(
+    principal: RegistroIngreso,
+    a: AcompananteDto,
+  ): Partial<RegistroIngreso> {
+    return {
+      condominio_id: principal.condominio_id,
+      nombre: a.nombre.trim(),
+      rut: limpiarRut(a.rut),
+      patente: principal.patente ?? null,
+      tipoVehiculo: principal.tipoVehiculo ?? null,
+      autorizadoPor: principal.autorizadoPor,
+      lugarDestino: principal.lugarDestino,
+      tipoVisita: principal.tipoVisita,
+      id_porteria: principal.id_porteria ?? null,
+      idRegistroPrincipal: principal.id,
+      alertaDelivery: false,
+      alertaLeida: false,
+      autorizacionQR: principal.autorizacionQR ?? null,
+    };
+  }
+
+  /** Lo que se emite en tiempo real lleva la portería (si el condominio tiene varias), igual que las listas. */
+  private async paraEmitir(r: RegistroIngreso): Promise<RegistroIngreso> {
+    const [conNombre] = await conPorteria(this.repo, [r], r.condominio_id);
+    return conNombre;
+  }
+
+  /** Avisa en tiempo real y publica los acompañantes recién guardados de un registro. */
+  private async avisarAcompanantes(idPrincipal: number): Promise<void> {
+    const extras = await this.repo.find({
+      where: { idRegistroPrincipal: idPrincipal },
+      relations: ['guardia', 'autorizacionQR'],
+      order: { id: 'ASC' },
+    });
+    for (const e of extras) {
+      this.gateway.emitirNuevoRegistro(await this.paraEmitir(e));
+      this.publicarIngreso(e);
+    }
+  }
+
+  /**
+   * Suma personas a un ingreso ya registrado (llegaron en el mismo vehículo). Se ligan al registro
+   * principal y heredan su patente, destino, autorizante, portería y hora de ingreso. Si se indica
+   * un registro que ya es de un acompañante, se suman al principal. Con la salida del vehículo
+   * registrada ya no se puede agregar a nadie.
+   */
+  async agregarAcompanantes(
+    idRegistro: number,
+    personas: AcompananteDto[],
+    idGuardia: number | null | undefined,
+    condominioId: number,
+  ): Promise<RegistroIngreso[]> {
+    const lista = (personas ?? []).filter((p) => p?.nombre?.trim());
+    if (!lista.length) {
+      throw new BadRequestException(
+        'Indica el nombre de la persona a agregar.',
+      );
+    }
+    const turno = await this.exigirTurnoActivo(idGuardia, condominioId);
+    const base = await this.findOne(idRegistro, condominioId);
+    const principal = base.idRegistroPrincipal
+      ? await this.findOne(base.idRegistroPrincipal, condominioId)
+      : base;
+    if (principal.fechaHoraSalida) {
+      throw new BadRequestException(
+        'Este vehículo ya registró su salida: no se pueden agregar más personas.',
+      );
+    }
+    const yaIngresados = await this.repo.count({
+      where: { idRegistroPrincipal: principal.id, condominio_id: condominioId },
+    });
+    if (yaIngresados + lista.length > MAX_ACOMPANANTES_QR) {
+      throw new BadRequestException(
+        `Máximo ${MAX_ACOMPANANTES_QR} acompañantes por vehículo (ya hay ${yaIngresados}).`,
+      );
+    }
+    try {
+      const guardados = await this.repo.save(
+        lista.map((a) =>
+          this.repo.create({
+            ...this.datosDeAcompanante(principal, a),
+            guardia: turno.guardia,
+            fechaHoraIngreso: principal.fechaHoraIngreso,
+          }),
+        ),
+      );
+      const registros: RegistroIngreso[] = [];
+      for (const g of guardados) {
+        const r = await this.repo.findOne({
+          where: { id: g.id },
+          relations: ['guardia', 'autorizacionQR'],
+        });
+        if (!r) continue;
+        registros.push(r);
+        this.gateway.emitirNuevoRegistro(await this.paraEmitir(r));
+        this.publicarIngreso(r);
+      }
+      return registros;
+    } catch (error: any) {
       if (error instanceof HttpException) throw error;
       this.logger.error(error?.message, error?.stack);
       throw new InternalServerErrorException('Error interno del servidor');
@@ -352,14 +499,6 @@ export class RegistrosIngresosService implements OnModuleInit {
     },
     condominioId: number,
   ): Promise<RegistroIngreso[]> {
-    const limpiarRut = (rut?: string | null) => {
-      if (!rut) return null;
-      const r = rut
-        .replace(/\./g, '')
-        .replace(/[^0-9kK-]/g, '')
-        .toUpperCase();
-      return /^[0-9]{7,8}-[0-9K]$/.test(r) ? r : null;
-    };
     const ahora = new Date();
     const idPorteria = await this.porteriaDelGuardia(d.idGuardia, condominioId);
     const entidades = d.personas.map((p) =>
@@ -389,7 +528,7 @@ export class RegistrosIngresosService implements OnModuleInit {
       });
       if (!r) continue;
       registros.push(r);
-      this.gateway.emitirNuevoRegistro(r);
+      this.gateway.emitirNuevoRegistro(await this.paraEmitir(r));
       this.publicarIngreso(r);
     }
     return registros;
@@ -430,6 +569,18 @@ export class RegistrosIngresosService implements OnModuleInit {
     registro.fechaHoraSalida = new Date();
     const guardado = await this.repo.save(registro);
 
+    // Al salir el registro principal salen con él quienes iban en el mismo vehículo
+    if (!registro.idRegistroPrincipal) {
+      await this.repo.update(
+        {
+          idRegistroPrincipal: registro.id,
+          condominio_id: condominioId,
+          fechaHoraSalida: IsNull(),
+        },
+        { fechaHoraSalida: guardado.fechaHoraSalida },
+      );
+    }
+
     //  Enviar actualización a front para detener el cronómetro
     this.gateway.emitirAlertaDelivery(guardado);
 
@@ -443,11 +594,12 @@ export class RegistrosIngresosService implements OnModuleInit {
 
   async listarTodasVisitas(condominioId: number): Promise<RegistroIngreso[]> {
     try {
-      return await this.repo.find({
+      const registros = await this.repo.find({
         where: { condominio_id: condominioId },
         relations: ['guardia', 'autorizacionQR'],
         order: { fechaHoraIngreso: 'DESC' },
       });
+      return await conPorteria(this.repo, registros, condominioId);
     } catch {
       throw new InternalServerErrorException(
         'Error al listar todas las visitas registradas.',
@@ -470,6 +622,7 @@ export class RegistrosIngresosService implements OnModuleInit {
         tipoVisita: 'delivery',
         alertaDelivery: true,
         alertaLeida: false,
+        idRegistroPrincipal: IsNull(),
       },
       // Primero los que siguen dentro; con tope para no arrastrar meses de alertas sin leer.
       order: {

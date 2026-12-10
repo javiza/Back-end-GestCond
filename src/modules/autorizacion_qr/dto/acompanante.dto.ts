@@ -4,9 +4,9 @@ import {
   IsOptional,
   IsString,
   Length,
-  Matches,
-} from 'class-validator';
+  } from 'class-validator';
 
+import { IsRutChileno, IsRutChilenoOpcional, NormalizarRut } from '../../../common/validators/rut.validator';
 /** Persona que llega junto a la visita principal (mismo vehículo, mismo código QR). */
 export class AcompananteDto {
   @ApiProperty({ example: 'María Gómez', description: 'Nombre de la persona.' })
@@ -17,11 +17,10 @@ export class AcompananteDto {
   })
   nombre: string;
 
-  @ApiPropertyOptional({ example: '12345678-9' })
+  @ApiPropertyOptional({ example: '12345678-5' })
   @IsOptional()
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
-    message: 'RUT del acompañante inválido. Ejemplo válido: 12345678-9.',
-  })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'RUT del acompañante inválido. Ejemplo válido: 12345678-5.' })
   rut?: string;
 }
 
@@ -35,10 +34,9 @@ export class ActualizarAcompananteDto {
   })
   nombre?: string;
 
-  @ApiPropertyOptional({ example: '12345678-9', nullable: true })
+  @ApiPropertyOptional({ example: '12345678-5', nullable: true })
   @IsOptional()
-  @Matches(/^([0-9]{7,8}-[0-9kK])?$/, {
-    message: 'RUT del acompañante inválido. Ejemplo válido: 12345678-9.',
-  })
+  @NormalizarRut()
+  @IsRutChilenoOpcional({ message: 'RUT del acompañante inválido. Ejemplo válido: 12345678-5.' })
   rut?: string | null;
 }

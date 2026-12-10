@@ -10,7 +10,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { IsRutChileno } from '../../../common/validators/rut.validator';
+import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
 
 const limpiarRut = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.replace(/[.\s]/g, '').toUpperCase() : value;
@@ -43,6 +43,7 @@ export class RegistroCondominioDto {
 
   @ApiProperty({ example: '76123456-7', description: 'RUT del condominio' })
   @Transform(limpiarRut)
+  @NormalizarRut()
   @IsRutChileno({ message: 'El RUT del condominio no es válido' })
   rut: string;
 
@@ -115,8 +116,9 @@ export class RegistroCondominioDto {
   @MaxLength(100)
   admin_nombre: string;
 
-  @ApiProperty({ example: '12345678-9', description: 'RUT del administrador' })
+  @ApiProperty({ example: '12345678-5', description: 'RUT del administrador' })
   @Transform(limpiarRut)
+  @NormalizarRut()
   @IsRutChileno({ message: 'El RUT del administrador no es válido' })
   admin_rut: string;
 

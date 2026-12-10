@@ -9,6 +9,7 @@ import { RegistroIngreso } from './entities/registro-ingreso.entity';
 import { Residente } from '../residentes/entities/residente.entity';
 import { MisIngresosDto } from './dto/mis-ingresos.dto';
 import { normalizar } from '../reportes/busqueda.util';
+import { porteriaDe, porteriasSiHayVarias } from './porteria.util';
 
 /** Ingresos que puede consultar el locatario autenticado (solo lectura). */
 @Injectable()
@@ -77,6 +78,10 @@ export class MisIngresosService {
 
     this.aplicarBusqueda(consulta, filtros);
     const [registros, total] = await consulta.getManyAndCount();
+    const porterias = await porteriasSiHayVarias(
+      this.ingresosRepo,
+      condominioId,
+    );
 
     return {
       alcance: yo.es_dueno ? ('casa' as const) : ('propios' as const),
@@ -92,6 +97,10 @@ export class MisIngresosService {
         lugar_destino: r.lugarDestino,
         autorizado_por: r.autorizadoPor,
         guardia: r.guardia?.nombre ?? null,
+        // Solo si el condominio tiene más de una portería
+        porteria: porteriaDe(porterias, r.id_porteria)?.nombre ?? null,
+        // Si es una persona que iba en el mismo vehículo de otro ingreso: el del vehículo
+        acompana_a: r.idRegistroPrincipal ?? null,
         fecha_hora_ingreso: r.fechaHoraIngreso,
         fecha_hora_salida: r.fechaHoraSalida ?? null,
         con_qr: !!r.autorizacionQR,

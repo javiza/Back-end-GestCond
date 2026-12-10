@@ -1,12 +1,22 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsNotEmpty,
   IsOptional,
   IsString,
-  Matches,
   IsIn,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+import {
+  IsRutChileno,
+  NormalizarRut,
+} from '../../../common/validators/rut.validator';
+import { AcompananteDto } from '../../autorizacion_qr/dto/acompanante.dto';
+import { MAX_ACOMPANANTES_QR } from '../../autorizacion_qr/dto/create-autorizacion_qr.dto';
 
 export class CreateRegistroIngresoDto {
   @ApiPropertyOptional({
@@ -26,13 +36,12 @@ export class CreateRegistroIngresoDto {
   nombre?: string;
 
   @ApiPropertyOptional({
-    example: '12345678-9',
+    example: '12345678-5',
     description: 'RUT chileno del visitante (formato válido con guion)',
   })
   @IsOptional()
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
-    message: 'RUT inválido. Ejemplo válido: 12345678-9.',
-  })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'RUT inválido. Ejemplo válido: 12345678-5.' })
   rut?: string;
 
   @ApiPropertyOptional({
@@ -90,4 +99,18 @@ export class CreateRegistroIngresoDto {
   })
   @IsOptional()
   fecha_hora_ingreso?: Date;
+
+  @ApiPropertyOptional({
+    type: [AcompananteDto],
+    description:
+      'Otras personas que entran en el mismo vehículo: solo nombre y RUT (opcional). Quedan ligadas a la patente y al registro principal.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_ACOMPANANTES_QR, {
+    message: `Máximo ${MAX_ACOMPANANTES_QR} acompañantes por vehículo.`,
+  })
+  @ValidateNested({ each: true })
+  @Type(() => AcompananteDto)
+  acompanantes?: AcompananteDto[];
 }

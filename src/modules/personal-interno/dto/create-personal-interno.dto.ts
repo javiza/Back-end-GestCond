@@ -5,10 +5,10 @@ import {
   IsBoolean,
   IsInt,
   IsString,
-  Matches,
   MaxLength,
 } from 'class-validator';
 
+import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
 export class CreatePersonalInternoDto {
   @ApiProperty({
     example: 'Juan Sepúlveda',
@@ -19,11 +19,10 @@ export class CreatePersonalInternoDto {
   @MaxLength(100)
   nombre: string;
 
-  @ApiProperty({ example: '12345678-9', description: 'RUT del trabajador' })
+  @ApiProperty({ example: '12345678-5', description: 'RUT del trabajador' })
   @IsNotEmpty({ message: 'El RUT es obligatorio' })
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
-    message: 'Formato de RUT inválido. Ej: 12345678-9',
-  })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'Formato de RUT inválido. Ej: 12345678-5' })
   rut: string;
 
   @ApiProperty({

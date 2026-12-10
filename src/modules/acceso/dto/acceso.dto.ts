@@ -16,6 +16,9 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
+import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
+import { AcompananteDto } from '../../autorizacion_qr/dto/acompanante.dto';
+import { MAX_ACOMPANANTES_QR } from '../../autorizacion_qr/dto/create-autorizacion_qr.dto';
 export class ContactoEmergenciaDto {
   @IsString() @IsNotEmpty() @MaxLength(100) nombre!: string;
   @Matches(/^\+[1-9][0-9]{7,14}$/, {
@@ -76,7 +79,8 @@ export class CrearSolicitudDto {
     | 'trabajador';
   @IsOptional() @IsString() @MaxLength(100) nombre_visita?: string;
   @IsOptional()
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, { message: 'RUT inválido. Ej: 12345678-9' })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'RUT inválido. Ej: 12345678-5' })
   rut?: string;
   @IsOptional() @IsString() @MaxLength(10) patente?: string;
   @IsOptional() @IsString() @MaxLength(20) tipo_vehiculo?: string;
@@ -119,7 +123,8 @@ export class AutorizacionVerbalDto {
   @IsOptional() @IsInt() @Min(1) id_casa?: number;
   @IsOptional() @IsString() @MaxLength(100) nombre_visita?: string;
   @IsOptional()
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, { message: 'RUT inválido. Ej: 12345678-9' })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'RUT inválido. Ej: 12345678-5' })
   rut?: string;
   @IsOptional() @IsString() @MaxLength(10) patente?: string;
   @IsOptional() @IsString() @MaxLength(20) tipo_vehiculo?: string;
@@ -130,4 +135,11 @@ export class AutorizacionVerbalDto {
   /** Nombre de quien autorizó (responsable de la vivienda). */
   @IsString() @IsNotEmpty() @MaxLength(60) autorizado_por!: string;
   @IsOptional() @IsString() @MaxLength(300) observacion?: string;
+  /** Otras personas que entran en el mismo vehículo (nombre y RUT opcional). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_ACOMPANANTES_QR)
+  @ValidateNested({ each: true })
+  @Type(() => AcompananteDto)
+  acompanantes?: AcompananteDto[];
 }

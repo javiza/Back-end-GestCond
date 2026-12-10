@@ -318,7 +318,23 @@ export class SolicitudesAccesoService {
     await this.evento(ref, 'ALERTA_ADMIN', ACTOR_SISTEMA, {
       motivo: `Autorización ${canalTxt} declarada por el guardia ${guardia.nombre}`,
     });
-    return this.confirmarIngreso(cid, user, id);
+    const vista = await this.confirmarIngreso(cid, user, id);
+    // Quienes llegan en el mismo vehículo quedan ligados al ingreso recién registrado
+    if (dto.acompanantes?.length) {
+      const [fila] = await this.ds.query(
+        `SELECT id_registro_ingreso FROM solicitudes_acceso WHERE id = $1 AND condominio_id = $2`,
+        [id, cid],
+      );
+      if (fila?.id_registro_ingreso) {
+        await this.registros.agregarAcompanantes(
+          fila.id_registro_ingreso,
+          dto.acompanantes,
+          user.id_guardia,
+          cid,
+        );
+      }
+    }
+    return vista;
   }
 
   private async autorizacionAnticipada(

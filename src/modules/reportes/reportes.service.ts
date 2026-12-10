@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 import * as ExcelJS from 'exceljs';
 import { aTexto, coincide, limpiarBusqueda } from './busqueda.util';
 import { tipoUnidadDe, traducirUnidad } from '../../common/terminologia/unidad';
+import { porteriasSiHayVarias } from '../registros-ingreso/porteria.util';
 
 const REGEX_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -42,7 +43,11 @@ const COLUMNAS_INGRESOS: [string, string, number][] = [
   ['Alerta delivery', 'alerta_delivery', 15],
   ['Guardia', 'guardia', 26],
   ['RUT guardia', 'guardia_rut', 14],
+  ['Acompaña al N°', 'id_registro_principal', 14],
 ];
+
+/** Con más de una portería en el condominio, el Excel indica en cuál se hizo cada ingreso. */
+const COLUMNA_PORTERIA: [string, string, number] = ['Portería', 'porteria', 20];
 
 const COLUMNAS_VEHICULOS: [string, string, number][] = [
   ['Dirección casa', 'direccion', 34],
@@ -228,11 +233,12 @@ export class ReportesService {
     const personas = await this.cargarPersonas(condominioId);
     this.agregarHojasPersonas(wb, personas, ['plana', 'familiares']);
 
+    const ingresosHoja = await this.ingresosConPorteria(ingresos, condominioId);
     this.hoja(
       wb,
       'Registros de ingreso',
-      COLUMNAS_INGRESOS,
-      ingresos.map((r) => ({
+      ingresosHoja.columnas,
+      ingresosHoja.filas.map((r) => ({
         ...r,
         con_qr: si(r.id_autorizacion_qr),
         alerta_delivery: si(r.alerta_delivery),
@@ -534,11 +540,12 @@ export class ReportesService {
     wb.creator = 'SENTRI';
     wb.created = new Date();
     const info = wb.addWorksheet('Resumen');
+    const hojaIngresos = await this.ingresosConPorteria(filas, condominioId);
     this.hoja(
       wb,
       'Registros de ingreso',
-      COLUMNAS_INGRESOS,
-      filas.map((r) => ({
+      hojaIngresos.columnas,
+      hojaIngresos.filas.map((r) => ({
         ...r,
         con_qr: si(r.id_autorizacion_qr),
         alerta_delivery: si(r.alerta_delivery),
@@ -823,6 +830,35 @@ export class ReportesService {
     );
   }
 
+  /**
+   * Con más de una portería en el condominio agrega a cada ingreso el nombre de la portería y la
+   * columna correspondiente; con una sola, el Excel queda como siempre.
+   */
+  private async ingresosConPorteria(
+    filas: Record<string, any>[],
+    condominioId: number,
+  ): Promise<{
+    filas: Record<string, any>[];
+    columnas: [string, string, number][];
+  }> {
+    const porterias = await porteriasSiHayVarias(this.dataSource, condominioId);
+    if (!porterias) return { filas, columnas: COLUMNAS_INGRESOS };
+    const columnas = [...COLUMNAS_INGRESOS];
+    const posGuardia = columnas.findIndex(([, clave]) => clave === 'guardia');
+    columnas.splice(
+      posGuardia < 0 ? columnas.length : posGuardia,
+      0,
+      COLUMNA_PORTERIA,
+    );
+    return {
+      filas: filas.map((r) => ({
+        ...r,
+        porteria: porterias.get(Number(r.id_porteria)) ?? '',
+      })),
+      columnas,
+    };
+  }
+
   private consultaIngresos(
     condominioId: number,
     desde?: string,
@@ -845,6 +881,7 @@ export class ReportesService {
               to_char(ri.fecha_hora_salida, 'YYYY-MM-DD HH24:MI') AS salida,
               ri.tipo_visita, ri.nombre, ri.rut, ri.patente, ri.tipo_vehiculo,
               ri.lugar_destino, ri.autorizado_por, ri.id_autorizacion_qr, ri.alerta_delivery,
+              ri.id_registro_principal, ri.id_porteria,
               g.nombre AS guardia, g.rut AS guardia_rut
          FROM registros_ingreso ri
          LEFT JOIN guardias g ON g.id = ri.id_guardia AND g.condominio_id = ri.condominio_id

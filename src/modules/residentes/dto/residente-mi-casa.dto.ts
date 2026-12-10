@@ -12,6 +12,7 @@ import {
   Min,
 } from 'class-validator';
 
+import { IsRutChileno, IsRutChilenoOpcional, NormalizarRut } from '../../../common/validators/rut.validator';
 /**
  * Lo único que el dueño de una casa puede cargar de un residente. A propósito NO incluye casa,
  * es_dueno, activo ni usuario: la casa sale de su sesión y el residente nunca será dueño ni
@@ -24,11 +25,10 @@ export class CrearResidenteMiCasaDto {
   @Length(3, 100, { message: 'El nombre debe tener entre 3 y 100 caracteres' })
   nombre!: string;
 
-  @ApiProperty({ example: '12345678-9' })
+  @ApiProperty({ example: '12345678-5' })
   @IsNotEmpty({ message: 'El RUT es obligatorio' })
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
-    message: 'RUT inválido. Ejemplo: 12345678-9',
-  })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'RUT inválido. Ejemplo: 12345678-5' })
   rut!: string;
 
   @ApiProperty({ example: 'juan.perez@correo.cl' })
@@ -50,11 +50,10 @@ export class ActualizarResidenteMiCasaDto {
   @Length(3, 100, { message: 'El nombre debe tener entre 3 y 100 caracteres' })
   nombre?: string;
 
-  @ApiPropertyOptional({ example: '12345678-9' })
+  @ApiPropertyOptional({ example: '12345678-5' })
   @IsOptional()
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
-    message: 'RUT inválido. Ejemplo: 12345678-9',
-  })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'RUT inválido. Ejemplo: 12345678-5' })
   rut?: string;
 
   @ApiPropertyOptional({ example: 'juan.perez@correo.cl' })
@@ -79,11 +78,10 @@ export class CrearFamiliarMiCasaDto {
   @Length(3, 100, { message: 'El nombre debe tener entre 3 y 100 caracteres' })
   nombre!: string;
 
-  @ApiPropertyOptional({ example: '12345678-9' })
+  @ApiPropertyOptional({ example: '12345678-5' })
   @IsOptional()
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
-    message: 'RUT inválido. Ejemplo: 12345678-9',
-  })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'RUT inválido. Ejemplo: 12345678-5' })
   rut?: string;
 
   @ApiPropertyOptional({ example: 'Hija' })
@@ -122,9 +120,8 @@ export class ActualizarFamiliarMiCasaDto {
 
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
-  @Matches(/^([0-9]{7,8}-[0-9kK])?$/, {
-    message: 'RUT inválido. Ejemplo: 12345678-9',
-  })
+  @NormalizarRut()
+  @IsRutChilenoOpcional({ message: 'RUT inválido. Ejemplo: 12345678-5' })
   rut?: string | null;
 
   @ApiPropertyOptional({ nullable: true })

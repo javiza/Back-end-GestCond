@@ -11,12 +11,12 @@ import {
   ArrayMaxSize,
   ValidateNested,
   Length,
-  Matches,
   MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { AcompananteDto } from './acompanante.dto';
 
+import { IsRutChileno, IsRutChilenoOpcional, NormalizarRut } from '../../../common/validators/rut.validator';
 /** Máximo de personas adicionales por código QR (un bus pequeño, por ejemplo). */
 export const MAX_ACOMPANANTES_QR = 10;
 
@@ -82,11 +82,10 @@ export class CrearAutorizacionDto {
   })
   tipo_visita?: (typeof TIPOS_VISITA_QR)[number];
 
-  @ApiProperty({ example: '12345678-9', required: false })
+  @ApiProperty({ example: '12345678-5', required: false })
   @IsOptional()
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
-    message: 'RUT inválido. Ejemplo válido: 12345678-9.',
-  })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'RUT inválido. Ejemplo válido: 12345678-5.' })
   rut?: string;
 
   @ApiProperty({ example: 'ABCD12', required: false })
@@ -158,9 +157,8 @@ export class ActualizarAutorizacionDto {
 
   @ApiProperty({ required: false, nullable: true })
   @IsOptional()
-  @Matches(/^([0-9]{7,8}-[0-9kK])?$/, {
-    message: 'RUT inválido. Ejemplo válido: 12345678-9.',
-  })
+  @NormalizarRut()
+  @IsRutChilenoOpcional({ message: 'RUT inválido. Ejemplo válido: 12345678-5.' })
   rut?: string | null;
 
   @ApiProperty({ required: false, nullable: true })

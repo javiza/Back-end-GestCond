@@ -10,7 +10,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsRutChileno } from '../../../common/validators/rut.validator';
+import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
 import { RolUsuario, ROLES_ASIGNABLES } from '../entities/usuarios.entity';
 export class CreateUsuarioDto {
   @ApiProperty({
@@ -22,10 +22,11 @@ export class CreateUsuarioDto {
   nombre: string;
 
   @ApiProperty({
-    example: '12345678-9',
+    example: '12345678-5',
     description: 'RUT chileno válido con guion',
   })
   @IsNotEmpty()
+  @NormalizarRut()
   @IsRutChileno({ message: 'El RUT no es válido' })
   rut: string;
 

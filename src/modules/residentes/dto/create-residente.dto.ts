@@ -3,12 +3,12 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  Matches,
   IsBoolean,
   IsEmail,
   IsInt,
   Length,
 } from 'class-validator';
+import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
 //DTO para crear un residente.
 export class CreateResidenteDto {
   @ApiProperty({
@@ -20,13 +20,12 @@ export class CreateResidenteDto {
   nombre!: string;
 
   @ApiProperty({
-    example: '12345678-9',
+    example: '12345678-5',
     description: 'RUT chileno válido con guion',
   })
   @IsNotEmpty({ message: 'El RUT es obligatorio' })
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
-    message: 'RUT inválido. Ejemplo: 12345678-9',
-  })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'RUT inválido. Ejemplo: 12345678-5' })
   rut!: string;
 
   @ApiProperty({

@@ -5,8 +5,8 @@ import {
   IsOptional,
   IsString,
   IsInt,
-  Matches,
-} from 'class-validator';
+  } from 'class-validator';
+import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
 //DTO para validar un código QR escaneado por el guardia.
 export class ValidarQRDto {
   @ApiProperty({
@@ -37,14 +37,13 @@ export class ValidarQRDto {
   nombre?: string;
 
   @ApiProperty({
-    example: '12345678-9',
+    example: '12345678-5',
     required: false,
-    description: 'RUT chileno válido, formato 12345678-9.',
+    description: 'RUT chileno válido, formato 12345678-5.',
   })
   @IsOptional()
-  @Matches(/^[0-9]{7,8}-[0-9kK]$/, {
-    message: 'RUT inválido. Ejemplo: 12345678-9.',
-  })
+  @NormalizarRut()
+  @IsRutChileno({ message: 'RUT inválido. Ejemplo: 12345678-5.' })
   rut?: string;
 
   @ApiProperty({

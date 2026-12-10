@@ -67,6 +67,13 @@ export class RegistroIngreso {
   @Column({ name: 'id_porteria', type: 'int', nullable: true })
   id_porteria?: number | null;
 
+  /**
+   * Si es un acompañante (otra persona en el mismo vehículo), id del registro principal al que va
+   * ligado. Los registros principales lo tienen en null.
+   */
+  @Column({ name: 'id_registro_principal', type: 'int', nullable: true })
+  idRegistroPrincipal?: number | null;
+
   @Column({ name: 'alerta_delivery', type: 'boolean', default: false })
   alertaDelivery: boolean;
 
