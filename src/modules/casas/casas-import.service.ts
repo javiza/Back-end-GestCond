@@ -294,8 +294,8 @@ export class CasasImportService {
     const errores: string[] = [];
     f.direccion = f.direccion.replace(/\s+/g, ' ').trim();
     if (!f.direccion) errores.push('falta la dirección de la casa');
-    else if (f.direccion.length < 5 || f.direccion.length > 150)
-      errores.push('la dirección debe tener entre 5 y 150 caracteres');
+    else if (f.direccion.length > 150)
+      errores.push('la dirección o número no puede superar los 150 caracteres');
     if (!f.nombre) errores.push('falta el nombre del dueño');
     else if (f.nombre.length > 100)
       errores.push('el nombre tiene máximo 100 caracteres');

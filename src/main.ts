@@ -7,6 +7,7 @@ import { IoAdapter } from '@nestjs/platform-socket.io';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
 import { runPendingMigrations } from './database/run-migrations';
+import { fabricaErroresValidacion } from './common/validation/mensajes-validacion';
 import {
   origenesPermitidos,
   protegerCsrf,
@@ -38,6 +39,7 @@ async function bootstrap() {
       transform: true,
       whitelist: true, // descarta propiedades que no están en el DTO
       forbidNonWhitelisted: true, // y responde 400 si llegan
+      exceptionFactory: fabricaErroresValidacion, // mensajes de validación en español
     }),
   );
 

@@ -8,6 +8,7 @@ import {
   HttpException,
   ForbiddenException,
   OnModuleInit,
+  OnModuleDestroy,
 } from '@nestjs/common';
 import { ClientKafka } from '@nestjs/microservices';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -37,10 +38,14 @@ function limpiarRut(rut?: string | null): string | null {
 
 @Injectable()
 export class RegistrosIngresosService implements OnModuleInit {
-  private readonly logger = new Logger(RegistrosIngresosService.name);
+    private readonly logger = new Logger(RegistrosIngresosService.name);
+
+  private deliveriesInterval?: ReturnType<typeof setInterval>;
+  private verificandoDeliveries = false;
 
   constructor(
     @InjectRepository(RegistroIngreso)
+    
     private readonly repo: Repository<RegistroIngreso>,
 
     @InjectRepository(Guardia)
@@ -87,37 +92,59 @@ export class RegistrosIngresosService implements OnModuleInit {
     }
   }
 
-  onModuleInit() {
-    setInterval(() => {
-      this.verificarDeliveriesPendientes().catch((e) =>
-        this.logger.error(
-          `Error verificando deliveries pendientes: ${e?.message}`,
-        ),
+ onModuleInit() {
+  this.deliveriesInterval = setInterval(() => {
+    void this.verificarDeliveriesPendientes().catch((e) => {
+      this.logger.warn(
+        `No se pudieron verificar deliveries pendientes: ${e?.message}`,
       );
-    }, 60000);
+    });
+  }, 60000);
+}
+
+onModuleDestroy() {
+  if (this.deliveriesInterval) {
+    clearInterval(this.deliveriesInterval);
+    this.deliveriesInterval = undefined;
+  }
+}
+
+ async verificarDeliveriesPendientes() {
+  if (this.verificandoDeliveries) return;
+
+  if (!this.repo.manager.connection.isInitialized) {
+    return;
   }
 
-  async verificarDeliveriesPendientes() {
+  this.verificandoDeliveries = true;
+
+  try {
     const registros = await this.repo.find({
       where: {
         tipoVisita: 'delivery',
         alertaDelivery: false,
         fechaHoraSalida: IsNull(),
-        // Un acompañante no genera su propia alerta: el cronómetro es del registro principal
         idRegistroPrincipal: IsNull(),
       },
     });
 
     for (const r of registros) {
       const minutos =
-        (Date.now() - new Date(r.fechaHoraIngreso).getTime()) / 1000 / 60;
+        (Date.now() - new Date(r.fechaHoraIngreso).getTime()) /
+        1000 /
+        60;
+
       if (minutos >= 20) {
         r.alertaDelivery = true;
+
         await this.repo.save(r);
         this.gateway.emitirAlertaDelivery(r);
       }
     }
+  } finally {
+    this.verificandoDeliveries = false;
   }
+}
 
   async findAll(
     condominioId: number,

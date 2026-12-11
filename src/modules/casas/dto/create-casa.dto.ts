@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, Length } from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 //DTO para crear una nueva casa en el sistema del condominio.
@@ -14,8 +14,8 @@ export class CreateCasaDto {
   )
   @IsNotEmpty({ message: 'La dirección es obligatoria.' })
   @IsString({ message: 'La dirección debe ser una cadena de texto.' })
-  @Length(5, 150, {
-    message: 'La dirección debe tener entre 5 y 150 caracteres.',
+  @MaxLength(150, {
+    message: 'La dirección o número no puede superar los 150 caracteres.',
   })
   direccion: string;
 }

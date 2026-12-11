@@ -149,6 +149,29 @@ export class AuthService {
     return { ...reqUser, condominio_nombre: condominioNombre };
   }
 
+  /**
+   * Revoca todas las sesiones emitidas para el usuario dueño del JWT.
+   * Se verifica la firma incluso si el token ya expiró: así logout puede limpiar una cookie
+   * expirada sin confiar nunca en un userId enviado por el cliente.
+   */
+  async revocarSesion(token?: string): Promise<void> {
+    if (!token || !this.dataSource) return;
+    try {
+      const payload = this.jwtService.verify<{ sub?: number }>(token, {
+        ignoreExpiration: true,
+      });
+      if (Number.isInteger(payload?.sub) && Number(payload.sub) > 0) {
+        await this.dataSource.query(
+          `UPDATE usuarios SET token_version = token_version + 1 WHERE id = $1`,
+          [Number(payload.sub)],
+        );
+      }
+    } catch {
+      // Logout debe ser idempotente: un token ausente, manipulado o de otra clave
+      // no revoca usuarios y tampoco impide borrar la cookie del navegador.
+    }
+  }
+
   verifyToken(token: string) {
     try {
       return this.jwtService.verify(token);

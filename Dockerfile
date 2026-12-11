@@ -16,4 +16,4 @@ RUN npm prune --omit=dev
 USER node
 # No copiamos .env, las variables se definen en Render
 EXPOSE 3000
-CMD ["node", "dist/main.js"]
+CMD ["sh", "-c", "npx typeorm migration:run -d dist/data-source.js && node dist/main.js"]

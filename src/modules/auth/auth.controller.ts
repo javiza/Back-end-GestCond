@@ -10,8 +10,8 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import { borrarCookieSesion, entregarSesion } from './sesion-cookie';
+import { Throttle } from '@nestjs/throttler';
+import { borrarCookieSesion, entregarSesion, tokenDePeticion } from './sesion-cookie';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegistroCondominioDto } from './dto/registro-condominio.dto';
@@ -41,7 +41,6 @@ export class AuthController {
   // Valida las credenciales y genera un token JWT con rol, email e ID.
 
   @Post('login')
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 5, ttl: 60_000 } }) // 5 intentos/min por IP
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -77,15 +76,16 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cerrar sesión (borra la cookie de sesión)' })
-  logout(@Res({ passthrough: true }) res: Response) {
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    // Revoca JWT web y nativo mediante token_version; nunca acepta un ID de usuario del cliente.
+    await this.authService.revocarSesion(tokenDePeticion(req));
     borrarCookieSesion(res);
-    return { message: 'Sesión cerrada' };
+    return { message: 'Sesión cerrada y revocada' };
   }
 
   // Registro de un nuevo condominio (público)
   // Crea el condominio, su administrador, la membresía y una suscripción de prueba.
   @Post('registro-condominio')
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 5, ttl: 600_000 } }) // 5 registros / 10 min por IP
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({

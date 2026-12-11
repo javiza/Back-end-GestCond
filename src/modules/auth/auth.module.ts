@@ -10,6 +10,7 @@ import { SesionValidator } from './sesion-validator.service';
 import { UsuariosModule } from '../usuarios/usuarios.module';
 import { requireJwtSecret } from './jwt-secret';
 import { RegistroCondominioService } from './registro-condominio.service';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 //  Módulo de Autenticación
 //  Gestiona el login, la validación JWT y la seguridad basada en roles.
@@ -35,7 +36,8 @@ import { RegistroCondominioService } from './registro-condominio.service';
     JwtStrategy,
     SesionValidator,
     RegistroCondominioService,
+    JwtAuthGuard,
   ],
-  exports: [AuthService, JwtModule, SesionValidator], // Exportado para uso en otros módulos (e.g. RolesGuard)
+  exports: [AuthService, JwtModule, SesionValidator, JwtAuthGuard], // Exportado para uso en otros módulos (e.g. RolesGuard)
 })
 export class AuthModule {}

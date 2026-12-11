@@ -1,5 +1,7 @@
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -30,6 +32,7 @@ import { SuscripcionModule } from './modules/suscripcion/suscripcion.module';
 import { ComunicacionesModule } from './modules/comunicaciones/comunicaciones.module';
 import { CuentaModule } from './modules/cuenta/cuenta.module';
 import { TerminologiaModule } from './modules/terminologia/terminologia.module';
+import { ComunidadModule } from './modules/comunidad/comunidad.module';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
@@ -73,7 +76,7 @@ import { TerminologiaModule } from './modules/terminologia/terminologia.module';
     }),
 
     // Límite de peticiones global; los endpoints sensibles lo ajustan con @Throttle (ver auth.controller).
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
 
     KafkaModule,
 
@@ -102,6 +105,11 @@ import { TerminologiaModule } from './modules/terminologia/terminologia.module';
     ComunicacionesModule,
     CuentaModule,
     TerminologiaModule,
+    ComunidadModule,
+  ],
+  providers: [
+    // Aplica rate limiting a toda la API; @Throttle de login/registro define límites más estrictos.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })
 export class AppModule {}
