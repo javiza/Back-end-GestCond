@@ -1,6 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  Equals,
+  IsBoolean,
   IsEmail,
   IsIn,
   IsOptional,
@@ -154,4 +156,16 @@ export class RegistroCondominioDto {
     message: 'Modalidad no válida',
   })
   modalidad?: 'TRIAL' | 'PAGAR_AHORA';
+
+  // ---------- Tratamiento de datos personales ----------
+  @ApiProperty({
+    example: true,
+    description:
+      'Aceptación de la política de privacidad y del tratamiento de datos personales (Ley N° 19.628). Debe ser true.',
+  })
+  @IsBoolean({ message: 'Debes aceptar el tratamiento de datos personales' })
+  @Equals(true, {
+    message: 'Debes aceptar el tratamiento de datos personales para registrarte',
+  })
+  acepta_tratamiento_datos: boolean;
 }

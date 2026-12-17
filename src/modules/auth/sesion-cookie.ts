@@ -24,7 +24,7 @@ export const ORIGENES_POR_DEFECTO = [
   'http://localhost:8100',
   'https://localhost',
   'capacitor://localhost',
-  'https://front-end-gestcond.onrender.com',
+  'https://control-accesos-ti1b.onrender.com',
 ];
 
 /** Orígenes permitidos para CORS, WebSocket y la defensa CSRF (`CORS_ORIGINS` o los de por defecto). */

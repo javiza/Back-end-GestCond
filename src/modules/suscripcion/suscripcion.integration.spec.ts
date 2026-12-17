@@ -128,6 +128,7 @@ run('Suscripción (integración)', () => {
       admin_email: `a${i}@t.cl`,
       admin_password: 'Passw0rd!x',
       modalidad,
+      acepta_tratamiento_datos: true,
     });
     creados.push(r.condominio.id);
     return { cid: r.condominio.id as number, uid: r.user.id as number, r };

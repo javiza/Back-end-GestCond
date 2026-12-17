@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsInt,
   IsArray,
+  IsBoolean,
   ArrayMaxSize,
 } from 'class-validator';
 
@@ -46,4 +47,13 @@ export class CreateTurnoDto {
   @IsOptional()
   @IsInt({ message: 'La portería debe ser un ID válido.' })
   id_porteria?: number;
+
+  @ApiProperty({
+    description:
+      'Confirma que el guardia deja el turno ajeno donde figura de apoyo para iniciar el suyo.',
+    required: false,
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'La confirmación debe ser verdadero o falso.' })
+  confirmar_salida_apoyo?: boolean;
 }

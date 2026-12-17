@@ -16,7 +16,7 @@ import { UpdateTurnoDto } from './dto/update-turno.dto';
 import { Guardia } from '../guardias/entities/guardia.entity';
 import { ahoraChile } from './hora-chile';
 import { turnoComoRondero } from './guardia-ronda';
-import { exigirGuardiasLibres } from './ocupacion';
+import { exigirGuardiasLibres, guardiasOcupados } from './ocupacion';
 import { TurnosAsistenciaService } from './turnos-asistencia.service';
 
 @Injectable()
@@ -123,8 +123,29 @@ export class TurnosService {
       );
     }
 
-    // Quien ya está en el turno de otro responsable no puede quedar a cargo de uno nuevo
-    await exigirGuardiasLibres(this.repo, condominioId, [idGuardia]);
+    // Quien está a cargo de otro turno no puede iniciar uno nuevo. En cambio, quien solo figura de
+    // apoyo en el turno de otro responsable sí puede iniciar el suyo: al hacerlo deja ese turno
+    // (se le registra la salida, más abajo, una vez validado todo lo demás).
+    const ocupaciones = await guardiasOcupados(this.repo, condominioId, [
+      idGuardia,
+    ]);
+    if (ocupaciones.some((o) => o.id_guardia === o.id_responsable)) {
+      await exigirGuardiasLibres(this.repo, condominioId, [idGuardia]);
+    }
+    const comoApoyo = ocupaciones.filter(
+      (o) => o.id_guardia !== o.id_responsable,
+    );
+    const turnosQueDeja = comoApoyo.map((o) => o.id_turno);
+    // Antes de sacarlo del turno ajeno se le avisa y debe confirmarlo (el front reintenta con
+    // confirmar_salida_apoyo = true).
+    if (comoApoyo.length && !dto.confirmar_salida_apoyo) {
+      const responsables = [...new Set(comoApoyo.map((o) => o.responsable))];
+      throw new ConflictException({
+        statusCode: 409,
+        error: 'APOYO_EN_OTRO_TURNO',
+        message: `Figuras como guardia de apoyo en el turno de ${responsables.join(', ')}. Si inicias tu propio turno saldrás de ese turno.`,
+      });
+    }
 
     await this.validarPorteria(dto.id_porteria, condominioId);
     // Quienes acompañan el turno hacen ronda desde el primer momento
@@ -144,6 +165,16 @@ export class TurnosService {
         fecha_hora_inicio: ahoraChile(),
       }),
     );
+
+    // Sale del turno ajeno donde figuraba de apoyo; el historial de asistencia conserva el registro.
+    if (turnosQueDeja.length) {
+      await this.asistencia.registrarSalidaPorTurnoPropio(
+        idGuardia,
+        turnosQueDeja,
+        condominioId,
+        guardado.fecha_hora_inicio,
+      );
+    }
 
     await this.asistencia.registrarInicio(
       guardado,

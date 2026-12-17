@@ -48,10 +48,26 @@ export const KAFKA_SERVICE = 'KAFKA_SERVICE';
           .filter(Boolean);
         logger.log(`Kafka activado. Brokers: ${brokers.join(', ')}`);
 
+        // Kafka administrado (Confluent, Redpanda Cloud, Aiven...) exige TLS + SASL.
+        // Sin estas variables se conserva el comportamiento anterior (sin TLS ni auth).
+        const ssl = config.get<string>('KAFKA_SSL') === 'true';
+        const mechanism = (
+          config.get<string>('KAFKA_SASL_MECHANISM') || ''
+        ).toLowerCase();
+        const username = config.get<string>('KAFKA_USERNAME') || '';
+        const password = config.get<string>('KAFKA_PASSWORD') || '';
+        const sasl =
+          mechanism && username && password
+            ? ({ mechanism, username, password } as any)
+            : undefined;
+        if (sasl) logger.log(`Kafka con SASL (${mechanism}).`);
+
         return new ClientKafka({
           client: {
             clientId: 'condominio-backend',
             brokers,
+            ...(ssl ? { ssl: true } : {}),
+            ...(sasl ? { sasl } : {}),
             // Si Kafka arranca un poco después que el backend, kafkajs reintenta ~1 minuto.
             retry: { initialRetryTime: 300, retries: 12 },
           },

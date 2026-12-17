@@ -57,6 +57,32 @@ export class TurnosAsistenciaService {
     );
   }
 
+  /**
+   * Un guardia que figuraba de apoyo en el turno de otro inicia su propio turno: se le anota la
+   * salida de aquellos turnos (solo se agregan filas; el historial no se modifica).
+   */
+  async registrarSalidaPorTurnoPropio(
+    idGuardia: number,
+    idsTurnos: number[],
+    condominioId: number,
+    ahora: Date,
+  ) {
+    if (!idsTurnos.length) return;
+    await this.eventos.insert(
+      idsTurnos.map((idTurno) => ({
+        condominio_id: condominioId,
+        id_turno: idTurno,
+        id_guardia: idGuardia,
+        tipo: 'salida' as const,
+        fecha_hora_evento: ahora,
+        fecha_hora_registro: ahora,
+        motivo: 'Inició su propio turno como responsable',
+        origen: 'manual' as const,
+        registrado_por_rol: 'sistema' as const,
+      })),
+    );
+  }
+
   /** Al cerrar: quienes seguían presentes registran su salida con la hora del cierre. */
   async registrarCierre(turno: Turno, ahora: Date) {
     const presentes = [...(await this.presentes(turno.id))];
