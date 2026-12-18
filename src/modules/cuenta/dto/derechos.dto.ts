@@ -1,0 +1,22 @@
+import { Transform } from 'class-transformer';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+
+export const TIPOS_DERECHO = [
+  'acceso',
+  'rectificacion',
+  'supresion',
+  'oposicion',
+  'portabilidad',
+  'bloqueo',
+] as const;
+
+export class SolicitudDerechoDto {
+  @IsIn(TIPOS_DERECHO, { message: 'Tipo de solicitud no válido' })
+  tipo: (typeof TIPOS_DERECHO)[number];
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(1000)
+  detalle?: string;
+}
