@@ -615,8 +615,8 @@ export class SolicitudesAccesoService {
 
     const quien = sol.nombre_visita || 'Una visita';
     const texto = informativa
-      ? `SENTRI: ${quien} (${sol.tipo_visita}) ingresa a ${sol.lugar_destino}. Autorizado por: ${sol.autorizado_por_texto ?? 'protocolo del condominio'}.`
-      : `SENTRI: ${quien} (${sol.tipo_visita}) solicita ingresar a ${sol.lugar_destino}. ¿Autoriza el ingreso?`;
+      ? `REGISTERIA: ${quien} (${sol.tipo_visita}) ingresa a ${sol.lugar_destino}. Autorizado por: ${sol.autorizado_por_texto ?? 'protocolo del condominio'}.`
+      : `REGISTERIA: ${quien} (${sol.tipo_visita}) solicita ingresar a ${sol.lugar_destino}. ¿Autoriza el ingreso?`;
     const res = await this.wa.enviar({
       condominioId: sol.condominio_id,
       telefono: c.telefono,

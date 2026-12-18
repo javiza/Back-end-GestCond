@@ -186,7 +186,7 @@ export class ReportesService {
     ]);
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'SENTRI';
+    wb.creator = 'REGISTERIA';
     wb.created = new Date();
 
     // La hoja de resumen va primera; se completa al final con los totales
@@ -286,7 +286,7 @@ export class ReportesService {
         ]),
     );
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'SENTRI';
+    wb.creator = 'REGISTERIA';
     wb.created = new Date();
     this.hoja(wb, 'Casas y dueños', COLUMNAS_CASAS_DUENOS, filas);
     return this.finalizarExcel(wb, condominioId);
@@ -307,7 +307,7 @@ export class ReportesService {
     const personas = this.filtrarPersonas(todas, texto);
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'SENTRI';
+    wb.creator = 'REGISTERIA';
     wb.created = new Date();
     this.agregarHojasPersonas(wb, personas, [
       'plana',
@@ -493,7 +493,7 @@ export class ReportesService {
       );
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'SENTRI';
+    wb.creator = 'REGISTERIA';
     wb.created = new Date();
     const info = wb.addWorksheet('Resumen');
     this.hoja(wb, 'Vehículos', COLUMNAS_VEHICULOS, filas);
@@ -537,7 +537,7 @@ export class ReportesService {
     );
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'SENTRI';
+    wb.creator = 'REGISTERIA';
     wb.created = new Date();
     const info = wb.addWorksheet('Resumen');
     const hojaIngresos = await this.ingresosConPorteria(filas, condominioId);
@@ -607,7 +607,7 @@ export class ReportesService {
     );
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'SENTRI';
+    wb.creator = 'REGISTERIA';
     wb.created = new Date();
     this.hoja(
       wb,
@@ -659,7 +659,7 @@ export class ReportesService {
     );
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'SENTRI';
+    wb.creator = 'REGISTERIA';
     wb.created = new Date();
     this.hoja(
       wb,

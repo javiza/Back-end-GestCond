@@ -100,7 +100,7 @@ export class RecuperacionService {
       texto: [
         `Hola ${u.nombre}:`,
         '',
-        'Pediste recuperar la contraseña de tu cuenta SENTRI. Tu código de verificación es:',
+        'Pediste recuperar la contraseña de tu cuenta REGISTERIA. Tu código de verificación es:',
         '',
         `    ${codigo}`,
         '',
@@ -171,7 +171,7 @@ export class RecuperacionService {
       .enviarAUsuario(u.id, {
         para: u.email,
         asunto: 'Tu contraseña fue cambiada',
-        texto: `Hola ${u.nombre}:\n\nLa contraseña de tu cuenta SENTRI se cambió con un código de verificación. Si no fuiste tú, contacta de inmediato al administrador.`,
+        texto: `Hola ${u.nombre}:\n\nLa contraseña de tu cuenta REGISTERIA se cambió con un código de verificación. Si no fuiste tú, contacta de inmediato al administrador.`,
       })
       .catch(() => undefined);
     return { message: 'Contraseña actualizada. Ya puedes iniciar sesión.' };

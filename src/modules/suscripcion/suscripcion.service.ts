@@ -12,6 +12,7 @@ import {
   Acceso,
   avisoTermino,
   calcularPeriodo,
+  DIAS_RETENCION_DATOS,
   DIAS_TRIAL,
   evaluarAcceso,
   EstadoSuscripcion,
@@ -333,6 +334,27 @@ export class SuscripcionService {
     return this.cobrar(f.id, { manual: true });
   }
 
+  /**
+   * Baja definitiva por eliminación de la cuenta: cierra la suscripción y detiene todo cobro.
+   * Devuelve el id de cliente en Flow (si lo hay) para que se elimine en la pasarela.
+   */
+  async cancelarPorEliminacion(condominioId: number): Promise<string | null> {
+    const f = await this.fila(condominioId);
+    if (!f || !['TRIAL', 'ACTIVE', 'PAST_DUE', 'SUSPENDED'].includes(f.estado)) return f?.proveedor_cliente_id ?? null;
+    await this.dataSource.transaction(async (em) => {
+      await em.query(
+        `UPDATE suscripciones
+            SET estado = 'CANCELLED', proximo_intento_cobro = NULL, cancelada_en = NOW(),
+                fecha_actualizacion = NOW()
+          WHERE id = $1`,
+        [f.id],
+      );
+      await this.evento(em, f, 'CANCELLED', 'Cuenta eliminada por el administrador');
+    });
+    this.invalidar(condominioId);
+    return f.proveedor_cliente_id ?? null;
+  }
+
   async cancelar(condominioId: number, cancelar: boolean) {
     const f = await this.fila(condominioId);
     if (!f) throw new NotFoundException('El condominio no tiene suscripción.');
@@ -399,7 +421,7 @@ export class SuscripcionService {
       r = await this.flow.cobrar({
         customerId: f.proveedor_cliente_id as string,
         amount: monto,
-        subject: `Sentri - suscripción mensual (${f.plan_nombre})`,
+        subject: `Registeria - suscripción mensual (${f.plan_nombre})`,
         commerceOrder: orden,
         optionals: { condominio_id: f.condominio_id },
       });
@@ -505,6 +527,7 @@ export class SuscripcionService {
         `UPDATE suscripciones
             SET estado = 'ACTIVE', periodo_actual_inicio = ${ts(2)}, periodo_actual_fin = ${ts(3)},
                 proximo_intento_cobro = ${ts(3)}, intentos_cobro = 0, fecha_actualizacion = NOW(),
+                acceso_cortado_en = NULL,
                 -- pagar por decisión propia anula una cancelación anterior
                 cancelar_al_fin_periodo = cancelar_al_fin_periodo AND NOT $4::boolean
           WHERE id = $1`,
@@ -530,7 +553,10 @@ export class SuscripcionService {
     await this.dataSource.transaction(async (em) => {
       await em.query(
         `UPDATE suscripciones
-            SET estado = $2, intentos_cobro = $3, proximo_intento_cobro = ${ts(4)}, fecha_actualizacion = NOW()
+            SET estado = $2, intentos_cobro = $3, proximo_intento_cobro = ${ts(4)}, fecha_actualizacion = NOW(),
+                -- al suspenderse se corta el acceso y empieza a correr el plazo de retención de datos
+                acceso_cortado_en = CASE WHEN $2 = 'SUSPENDED' THEN COALESCE(acceso_cortado_en, NOW())
+                                         ELSE acceso_cortado_en END
           WHERE id = $1`,
         [f.id, r.estado, r.intentos, r.proximoIntento?.toISOString() ?? null],
       );
@@ -597,6 +623,7 @@ export class SuscripcionService {
         await em.query(
           `UPDATE suscripciones
               SET estado = $2, proximo_intento_cobro = NULL, cancelada_en = NOW(),
+                  acceso_cortado_en = COALESCE(acceso_cortado_en, NOW()),
                   fecha_actualizacion = NOW()
             WHERE id = $1`,
           [f.id, estado],
@@ -625,6 +652,28 @@ export class SuscripcionService {
       );
     }
     await this.cobrar(f.id);
+  }
+
+  /**
+   * Condominios cuyo último estado es de corte (sin pago) y cuyo plazo de retención ya se cumplió.
+   * `PurgaDatosService` vuelve a comprobarlo dentro de su transacción antes de borrar nada.
+   */
+  async condominiosParaPurgar(limite = 5): Promise<{ condominio_id: number }[]> {
+    return this.dataSource.query(
+      `SELECT u.condominio_id
+         FROM (
+           SELECT DISTINCT ON (condominio_id) condominio_id, estado, acceso_cortado_en
+             FROM suscripciones
+            ORDER BY condominio_id,
+                     (estado IN ('TRIAL','ACTIVE','PAST_DUE','SUSPENDED')) DESC, id DESC
+         ) u
+        WHERE u.estado IN ('SUSPENDED','EXPIRED','CANCELLED','PAST_DUE')
+          AND u.acceso_cortado_en IS NOT NULL
+          AND u.acceso_cortado_en <= NOW() - make_interval(days => $2::int)
+        ORDER BY u.acceso_cortado_en
+        LIMIT $1`,
+      [limite, DIAS_RETENCION_DATOS],
+    );
   }
 
   // ---------- util ----------

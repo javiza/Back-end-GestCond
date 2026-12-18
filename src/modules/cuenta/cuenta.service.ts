@@ -156,7 +156,7 @@ export class CuentaService {
         .enviarAUsuario(u.id, {
           para: u.email,
           asunto: 'Cambió el correo de tu cuenta',
-          texto: `Hola ${nombre}:\n\nEl correo de tu cuenta SENTRI cambió a ${email}. Si no fuiste tú, contacta de inmediato al administrador.`,
+          texto: `Hola ${nombre}:\n\nEl correo de tu cuenta REGISTERIA cambió a ${email}. Si no fuiste tú, contacta de inmediato al administrador.`,
         })
         .catch(() => undefined);
     }
@@ -200,7 +200,7 @@ export class CuentaService {
       .enviarAUsuario(u.id, {
         para: u.email,
         asunto: 'Tu contraseña fue cambiada',
-        texto: `Hola ${u.nombre}:\n\nLa contraseña de tu cuenta SENTRI se cambió desde "Mi cuenta". Si no fuiste tú, usa "¿Olvidaste tu contraseña?" y avisa al administrador.`,
+        texto: `Hola ${u.nombre}:\n\nLa contraseña de tu cuenta REGISTERIA se cambió desde "Mi cuenta". Si no fuiste tú, usa "¿Olvidaste tu contraseña?" y avisa al administrador.`,
       })
       .catch(() => undefined);
     return {

@@ -5,8 +5,8 @@ import * as bcrypt from 'bcryptjs';
 import { DataSource, EntityManager } from 'typeorm';
 import { RegistroCondominioDto } from './dto/registro-condominio.dto';
 
-// Versión vigente de la política de privacidad que el usuario acepta al registrarse.
-export const POLITICA_DATOS_VERSION = '2026-12-b';
+// Versión vigente de términos y política que el usuario acepta al registrarse.
+import { POLITICA_DATOS_VERSION } from '../../common/legal/politica';
 
 const DIAS_TRIAL = Number(process.env.SUSCRIPCION_DIAS_TRIAL || 14);
 // Plan que se asigna en el registro autoservicio (su precio_mensual está en la tabla planes).

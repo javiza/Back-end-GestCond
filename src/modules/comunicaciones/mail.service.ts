@@ -76,7 +76,7 @@ export class MailService {
         (puerto === 465 ? 'SSL' : 'STARTTLS'),
       usuario: process.env.SMTP_USER,
       password: process.env.SMTP_PASSWORD,
-      remitenteNombre: process.env.SMTP_FROM_NAME || 'SENTRI',
+      remitenteNombre: process.env.SMTP_FROM_NAME || 'REGISTERIA',
       remitenteEmail: remitente,
       validarDestino: false,
     };

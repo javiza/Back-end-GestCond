@@ -20,3 +20,9 @@ export class SolicitudDerechoDto {
   @MaxLength(1000)
   detalle?: string;
 }
+
+export class AceptarPoliticaDto {
+  @IsString()
+  @MaxLength(20)
+  version: string;
+}

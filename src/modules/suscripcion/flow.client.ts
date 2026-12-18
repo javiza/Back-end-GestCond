@@ -121,6 +121,11 @@ export class FlowClient {
     return this.llamar<{ customerId: string }>('POST', '/customer/create', p);
   }
 
+  /** Elimina al cliente (y su tarjeta inscrita) en Flow. */
+  eliminarCliente(customerId: string) {
+    return this.llamar<unknown>('POST', '/customer/delete', { customerId });
+  }
+
   /** Devuelve la URL a la que redirigir al navegador (url + ?token=...). */
   async iniciarRegistroTarjeta(customerId: string, urlReturn: string) {
     const r = await this.llamar<{ url: string; token: string }>(

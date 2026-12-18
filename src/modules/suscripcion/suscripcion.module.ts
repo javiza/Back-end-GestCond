@@ -1,6 +1,7 @@
 import { Logger, Module, OnModuleInit } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { FlowClient } from './flow.client';
+import { PurgaDatosService } from './purga-datos.service';
 import { SuscripcionController } from './suscripcion.controller';
 import { SuscripcionCron } from './suscripcion.cron';
 import { SuscripcionInterceptor } from './suscripcion.interceptor';
@@ -11,10 +12,11 @@ import { SuscripcionService } from './suscripcion.service';
   providers: [
     FlowClient,
     SuscripcionService,
+    PurgaDatosService,
     SuscripcionCron,
     { provide: APP_INTERCEPTOR, useClass: SuscripcionInterceptor },
   ],
-  exports: [SuscripcionService],
+  exports: [SuscripcionService, FlowClient],
 })
 export class SuscripcionModule implements OnModuleInit {
   constructor(private readonly flow: FlowClient) {}

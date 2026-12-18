@@ -23,7 +23,7 @@ export class DerechosService {
 
     const porUsuario = (sql: string) => this.ds.query(sql, [u.id]);
 
-    const [condominios, aceptaciones, residentes, guardias, solicitudes, ingresos] =
+    const [condominios, aceptaciones, residentes, guardias, solicitudes, ingresos, autorizaciones, accesos, notificaciones] =
       await Promise.all([
         porUsuario(
           `SELECT c.nombre AS condominio, uc.activo, uc.es_principal
@@ -54,6 +54,20 @@ export class DerechosService {
             ORDER BY fecha_hora_ingreso DESC LIMIT 5000`,
           [u.rut],
         ),
+        this.ds.query(
+          `SELECT nombre_visita, patente, fecha_hora FROM autorizacion_qr
+            WHERE UPPER(REPLACE(rut, '.', '')) = UPPER(REPLACE($1, '.', '')) ORDER BY fecha_hora DESC LIMIT 1000`,
+          [u.rut],
+        ),
+        this.ds.query(
+          `SELECT tipo_visita, patente, estado, creado_en FROM solicitudes_acceso
+            WHERE UPPER(REPLACE(rut, '.', '')) = UPPER(REPLACE($1, '.', '')) ORDER BY creado_en DESC LIMIT 1000`,
+          [u.rut],
+        ),
+        porUsuario(
+          `SELECT titulo, mensaje, creado_en FROM notificaciones
+            WHERE usuario_destino_id = $1 ORDER BY creado_en DESC LIMIT 1000`,
+        ),
       ]);
 
     return {
@@ -64,6 +78,9 @@ export class DerechosService {
       fichas: { residentes, guardias },
       aceptaciones_politica: aceptaciones,
       registros_de_ingreso: ingresos,
+      autorizaciones_qr: autorizaciones,
+      solicitudes_de_acceso: accesos,
+      notificaciones,
       solicitudes_de_derechos: solicitudes,
       nota:
         'No incluye tu contraseña (solo se guarda un hash irreversible) ni datos de otras personas.',
@@ -77,6 +94,20 @@ export class DerechosService {
        RETURNING id, tipo, estado, creada_en, vence_en`,
       [sesion.id, sesion.condominio_id ?? null, dto.tipo, dto.detalle ?? null],
     );
+    // Aviso en la app a los administradores del condominio (el responsable), con el plazo en `vence_en`.
+    if (sesion.condominio_id) {
+      await this.ds
+        .query(
+          `INSERT INTO notificaciones (condominio_id, usuario_destino_id, titulo, mensaje, tipo, referencia_tipo, referencia_id)
+           SELECT $1, uc.usuario_id, 'Solicitud de derechos de datos personales',
+                  'Hay una solicitud de ' || $2 || ' pendiente. Debes responderla antes del ' || to_char($3::timestamptz AT TIME ZONE 'America/Santiago', 'DD-MM-YYYY') || '.',
+                  'GENERAL', 'solicitud_derecho', $4
+             FROM usuario_condominio uc JOIN usuarios u ON u.id = uc.usuario_id
+            WHERE uc.condominio_id = $1 AND uc.activo AND u.activo AND u.rol = 'administrador'`,
+          [sesion.condominio_id, dto.tipo, fila.vence_en, fila.id],
+        )
+        .catch((e) => this.logger.error(`No se pudo avisar a los administradores: ${e?.message}`));
+    }
     // Queda en el log para que el responsable la vea; el plazo queda en `vence_en`.
     this.logger.warn(
       `Solicitud de derechos #${fila.id} (${dto.tipo}) de usuario #${sesion.id}; vence ${new Date(fila.vence_en).toISOString().slice(0, 10)}`,

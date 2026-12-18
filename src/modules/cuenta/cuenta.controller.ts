@@ -18,9 +18,12 @@ import type { UsuarioAutenticado } from '../auth/sesion-validator.service';
 import { PermitirSinSuscripcion } from '../suscripcion/permitir-sin-suscripcion.decorator';
 import { CuentaService } from './cuenta.service';
 import { DerechosService } from './derechos.service';
-import { SolicitudDerechoDto } from './dto/derechos.dto';
+import { AceptarPoliticaDto, SolicitudDerechoDto } from './dto/derechos.dto';
+import { PoliticaService } from './politica.service';
 import { entregarSesion, tokenDePeticion } from '../auth/sesion-cookie';
 import { RecuperacionService } from './recuperacion.service';
+import { EliminacionService } from './eliminacion.service';
+import { EliminarCuentaDto } from './dto/eliminar-cuenta.dto';
 import {
   ActualizarCuentaDto,
   CambiarPasswordPropiaDto,
@@ -70,7 +73,19 @@ export class CuentaController {
   constructor(
     private readonly service: CuentaService,
     private readonly derechos: DerechosService,
+    private readonly politica: PoliticaService,
+    private readonly eliminacion: EliminacionService,
   ) {}
+
+  /** El administrador que paga el servicio da de baja su cuenta: cobro detenido ya, datos borrados tras la gracia. */
+  @Post('eliminar')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Eliminar mi cuenta y el condominio (baja inmediata; borrado tras plazo de gracia)' })
+  eliminar(@Req() req: Peticion, @Body() dto: EliminarCuentaDto) {
+    return this.eliminacion.solicitar(req.user, dto);
+  }
 
   @Get()
   ver(@Req() req: Peticion) {
@@ -102,6 +117,20 @@ export class CuentaController {
   }
 
   /** Acceso y portabilidad: descarga de los datos personales de quien consulta. */
+  @Get('politica')
+  @ApiOperation({ summary: '¿Aceptó esta persona los términos y la política vigentes?' })
+  estadoPolitica(@Req() req: Peticion) {
+    return this.politica.estado(req.user);
+  }
+
+  @Post('politica/aceptar')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @ApiOperation({ summary: 'Aceptar los términos de uso y la política de privacidad vigentes' })
+  aceptarPolitica(@Req() req: Peticion, @Body() dto: AceptarPoliticaDto) {
+    return this.politica.aceptar(req.user, dto.version);
+  }
+
   @Get('mis-datos')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })

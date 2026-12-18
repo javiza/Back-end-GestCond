@@ -1,4 +1,4 @@
-# Sentri · Backend
+# Registeria · Backend
 
 API multi-condominio para control de accesos (NestJS 11 + TypeORM + PostgreSQL).
 Gestiona residentes, familiares, vehículos, guardias, turnos, rondas, trabajos,

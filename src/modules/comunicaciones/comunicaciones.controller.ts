@@ -95,7 +95,7 @@ export class ComunicacionesController {
     }
     const r = await this.mail.enviar(servidor, {
       para: dto.destinatario,
-      asunto: 'Correo de prueba de SENTRI',
+      asunto: 'Correo de prueba de REGISTERIA',
       texto:
         'Si lees este mensaje, el envío de correo de tu condominio funciona.',
     });
@@ -144,7 +144,7 @@ export class ComunicacionesController {
       const r = await this.wa.enviar({
         condominioId: cid,
         telefono: dto.telefono,
-        texto: 'Mensaje de prueba de SENTRI.',
+        texto: 'Mensaje de prueba de REGISTERIA.',
       });
       if (!r.ok) throw new BadRequestException(`No se pudo enviar: ${r.error}`);
       mensaje +=
