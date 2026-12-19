@@ -196,3 +196,58 @@ describe('UsuariosService (multi-condominio)', () => {
     expect(usuariosRepo.findOne.mock.calls[0][0].where).toEqual({ id: 5 });
   });
 });
+
+describe('UsuariosService.create: mismo dueño en otro condominio', () => {
+  const dto: any = {
+    nombre: 'Ana Dueña',
+    rut: '12345678-5',
+    email: 'ana@correo.cl',
+    password: 'Clave12345!',
+    rol: RolUsuario.LOCATARIO,
+    id_casa: 9,
+  };
+
+  function conExistente(fila: any, yaEnEsteCondominio = false) {
+    const ctx = crear();
+    ctx.dataSource.query = jest.fn(async (sql: string) => {
+      if (sql.includes('FROM usuarios')) return fila ? [fila] : [];
+      if (sql.includes('FROM usuario_condominio')) return yaEnEsteCondominio ? [{}] : [];
+      return [];
+    });
+    ctx.em.query = jest.fn(async (sql: string) => {
+      if (sql.includes('SELECT id, nombre, rut, email FROM usuarios')) {
+        return [{ id: 5, nombre: dto.nombre, rut: dto.rut, email: dto.email }];
+      }
+      if (sql.includes('FROM casas')) return [{}];
+      return [];
+    });
+    ctx.usuariosRepo.findOne.mockResolvedValue({ id: 5, nombre: dto.nombre, rut: dto.rut, email: dto.email });
+    return ctx;
+  }
+  const fila = { id: 5, rut: '12345678-5', email: 'ana@correo.cl', rol: 'locatario', activo: true };
+
+  it('reutiliza la cuenta: agrega la membresía sin crear un usuario nuevo ni tocar la clave', async () => {
+    const { service, em } = conExistente(fila);
+    const res: any = await service.create(dto, 8);
+    expect(res.id).toBe(5);
+    expect(em.create).not.toHaveBeenCalled();
+    const sqls = em.query.mock.calls.map((c: any[]) => c[0] as string);
+    expect(sqls.some((s) => s.includes('INSERT INTO usuario_condominio'))).toBe(true);
+    expect(sqls.some((s) => /UPDATE usuarios\s+SET password/i.test(s))).toBe(false);
+  });
+
+  it('409 si ya está registrada en este mismo condominio', async () => {
+    const { service } = conExistente(fila, true);
+    await expect(service.create(dto, 8)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('409 si el correo no coincide con la cuenta del RUT (no se puede tomar una cuenta ajena)', async () => {
+    const { service } = conExistente({ ...fila, email: 'otro@correo.cl' });
+    await expect(service.create(dto, 8)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('409 si la cuenta existente es administrador o guardia', async () => {
+    const { service } = conExistente({ ...fila, rol: 'administrador' });
+    await expect(service.create(dto, 8)).rejects.toMatchObject({ status: 409 });
+  });
+});

@@ -52,11 +52,50 @@ export class AuthService {
 
   async login(loginDto: LoginDto) {
     const user = await this.validateUser(loginDto.email, loginDto.password);
+    return this.emitirSesion(user);
+  }
 
+  /**
+   * Una misma persona (mismo RUT y correo) puede ser dueña en varios condominios: tiene una membresía
+   * por condominio y una sola cuenta. Aquí se le emite una sesión nueva en el condominio elegido.
+   */
+  async cambiarCondominio(usuarioId: number, condominioId: number) {
+    const user = await this.usuariosService.findByIdParaSesion(usuarioId);
+    if (!user || !user.activo) throw new UnauthorizedException('Sesión inválida');
+    const pertenece = (await this.condominiosDe(user.id)).some(
+      (c) => c.id === condominioId,
+    );
+    if (!pertenece) {
+      throw new ForbiddenException('No perteneces a ese condominio');
+    }
+    return this.emitirSesion(user, condominioId);
+  }
+
+  /** Condominios habilitados del usuario (los suspendidos o dados de baja no se ofrecen). */
+  private async condominiosDe(
+    usuarioId: number,
+  ): Promise<{ id: number; nombre: string }[]> {
+    const rows = await this.dataSource?.query(
+      `SELECT uc.condominio_id, c.nombre AS condominio_nombre
+         FROM usuario_condominio uc
+         JOIN condominios c ON c.id = uc.condominio_id
+        WHERE uc.usuario_id = $1 AND uc.activo = TRUE
+          AND c.estado <> ALL($2::text[])
+        ORDER BY uc.es_principal DESC, uc.id ASC`,
+      [usuarioId, ESTADOS_CONDOMINIO_BLOQUEADOS],
+    );
+    return (rows ?? []).map((r: any) => ({
+      id: Number(r.condominio_id),
+      nombre: r.condominio_nombre,
+    }));
+  }
+
+  private async emitirSesion(user: Usuario, condominioElegido?: number) {
     let idGuardia: number | null = null;
     let nombreGuardia: string | null = null;
     let condominioId: number | null = null;
     let condominioNombre: string | null = null;
+    let condominios: { id: number; nombre: string }[] = [];
 
     // Estas consultas ya no se tragan los errores: si fallan, el login falla (500) en vez de emitir
     // un token sin condominio o sin guardia que luego se comporta de forma confusa.
@@ -69,19 +108,13 @@ export class AuthService {
         nombreGuardia = guardia.nombre;
       }
 
-      // Condominio principal (el super_admin no tiene membresía: queda en null a propósito).
+      // Condominio de la sesión: el elegido o, si no, el principal (el super_admin no tiene membresía).
       if (user.rol !== RolUsuario.SUPER_ADMIN) {
-        const rows = await this.dataSource?.query(
-          `SELECT uc.condominio_id, c.nombre AS condominio_nombre
-             FROM usuario_condominio uc
-             JOIN condominios c ON c.id = uc.condominio_id
-            WHERE uc.usuario_id = $1 AND uc.activo = TRUE
-              AND c.estado <> ALL($2::text[])
-            ORDER BY uc.es_principal DESC, uc.id ASC LIMIT 1`,
-          [user.id, ESTADOS_CONDOMINIO_BLOQUEADOS],
-        );
-        condominioId = rows?.[0]?.condominio_id ?? null;
-        condominioNombre = rows?.[0]?.condominio_nombre ?? null;
+        condominios = (await this.condominiosDe(user.id)) ?? [];
+        const elegido =
+          condominios.find((c) => c.id === condominioElegido) ?? condominios[0];
+        condominioId = elegido?.id ?? null;
+        condominioNombre = elegido?.nombre ?? null;
       }
     } catch (error) {
       this.logger.error(
@@ -122,6 +155,8 @@ export class AuthService {
         rol: user.rol,
         condominio_id: condominioId,
         condominio_nombre: condominioNombre,
+        // Solo si la persona tiene más de un condominio: el front muestra el selector.
+        condominios: condominios.length > 1 ? condominios : undefined,
       },
     };
   }

@@ -220,7 +220,7 @@ export class CasasImportService {
       'Si ya existe una casa con esa dirección en tu condominio se usa tal cual; si no, se crea.',
       'Todas las personas del archivo se registran como DUEÑO de la casa y reciben acceso con rol locatario.',
       'Cada una recibe una contraseña temporal que se muestra una sola vez al terminar la carga.',
-      'Si el dueño (RUT o correo) ya está registrado, la fila se omite y no se modifica nada; las patentes que ya existen también se omiten.',
+      'Si el dueño (RUT o correo) ya está registrado en este condominio, la fila se omite y no se modifica nada (si es el mismo dueño de otro condominio, se le agrega este); las patentes que ya existen también se omiten.',
       'Las filas con error no se cargan; el resto sí. Puedes corregir las filas con error y subir solo esas.',
     ].forEach((linea) => info.addRow([t(linea)]));
 
@@ -422,15 +422,36 @@ export class CasasImportService {
     vehiculos: number;
     patentesOmitidas: string[];
   }> {
-    // El correo y el RUT son únicos en toda la plataforma (login global).
+    // El correo y el RUT son únicos en toda la plataforma (una sola cuenta de acceso por persona).
+    // Si la misma persona (RUT y correo iguales) ya es dueña en OTRO condominio, se reutiliza su
+    // cuenta y solo se le agrega la membresía de este condominio.
     const existentes = await em.query(
-      `SELECT 1 FROM usuarios WHERE UPPER(rut) = $1 OR LOWER(email) = $2 LIMIT 1`,
+      `SELECT id, nombre, rut, email, rol::text AS rol, activo FROM usuarios
+        WHERE UPPER(rut) = UPPER($1) OR LOWER(email) = LOWER($2)`,
       [f.rut, f.email],
     );
+    let cuentaExistente: { id: number; nombre: string; rut: string; email: string } | null = null;
     if (existentes.length) {
-      throw new FilaRepetida(
-        'Omitido: el dueño ya está registrado (RUT o correo existente)',
+      const u = existentes[0];
+      const mismaPersona =
+        existentes.length === 1 &&
+        String(u.rut).toUpperCase() === String(f.rut).toUpperCase() &&
+        String(u.email).toLowerCase() === String(f.email).toLowerCase() &&
+        u.rol === RolUsuario.LOCATARIO &&
+        u.activo;
+      if (!mismaPersona) {
+        throw new FilaRepetida(
+          'Omitido: el RUT o el correo ya pertenecen a otra cuenta (con otros datos o de otro tipo)',
+        );
+      }
+      const enEste = await em.query(
+        `SELECT 1 FROM usuario_condominio WHERE usuario_id = $1 AND condominio_id = $2 AND activo = TRUE`,
+        [u.id, condominioId],
       );
+      if (enEste.length) {
+        throw new FilaRepetida('Omitido: el dueño ya está registrado en este condominio');
+      }
+      cuentaExistente = u;
     }
 
     let casaNueva = false;
@@ -448,27 +469,38 @@ export class CasasImportService {
       casaNueva = true;
     }
 
-    const hash = await bcrypt.hash(password, 10);
-    const usuario = await em.save(
-      em.create(Usuario, {
-        nombre: f.nombre,
-        rut: f.rut,
-        email: f.email,
-        password: hash,
-        rol: RolUsuario.LOCATARIO,
-      }),
-    );
-    // Mismo manejo de membresía que UsuariosService.create (hay un trigger transitorio hacia el condominio #1)
-    await em.query(
-      `DELETE FROM usuario_condominio WHERE usuario_id = $1 AND condominio_id <> $2`,
-      [usuario.id, condominioId],
-    );
-    await em.query(
-      `INSERT INTO usuario_condominio (usuario_id, condominio_id, es_principal)
-       VALUES ($1, $2, TRUE)
-       ON CONFLICT (usuario_id, condominio_id) DO UPDATE SET es_principal = TRUE, activo = TRUE`,
-      [usuario.id, condominioId],
-    );
+    let usuario: { id: number; nombre: string; rut: string; email: string };
+    if (cuentaExistente) {
+      usuario = cuentaExistente;
+      await em.query(
+        `INSERT INTO usuario_condominio (usuario_id, condominio_id, es_principal)
+         VALUES ($1, $2, FALSE)
+         ON CONFLICT (usuario_id, condominio_id) DO UPDATE SET activo = TRUE`,
+        [usuario.id, condominioId],
+      );
+    } else {
+      const hash = await bcrypt.hash(password, 10);
+      usuario = await em.save(
+        em.create(Usuario, {
+          nombre: f.nombre,
+          rut: f.rut,
+          email: f.email,
+          password: hash,
+          rol: RolUsuario.LOCATARIO,
+        }),
+      );
+      // Mismo manejo de membresía que UsuariosService.create (hay un trigger transitorio hacia el condominio #1)
+      await em.query(
+        `DELETE FROM usuario_condominio WHERE usuario_id = $1 AND condominio_id <> $2`,
+        [usuario.id, condominioId],
+      );
+      await em.query(
+        `INSERT INTO usuario_condominio (usuario_id, condominio_id, es_principal)
+         VALUES ($1, $2, TRUE)
+         ON CONFLICT (usuario_id, condominio_id) DO UPDATE SET es_principal = TRUE, activo = TRUE`,
+        [usuario.id, condominioId],
+      );
+    }
 
     // Ficha de residente vinculada al usuario y a la casa
     await sincronizarFicha(em, 'locatario', usuario, condominioId, {

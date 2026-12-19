@@ -86,11 +86,104 @@ export class UsuariosService {
     return null;
   }
 
+  /** Cuenta ya existente en la plataforma con ese RUT o correo (null si no hay ninguna). */
+  private async buscarIdentidadExistente(
+    rut: string,
+    email: string,
+  ): Promise<{ id: number; rut: string; email: string; rol: RolUsuario; activo: boolean } | null> {
+    const filas = await this.dataSource.query(
+      `SELECT id, rut, email, rol::text AS rol, activo FROM usuarios
+        WHERE UPPER(rut) = UPPER($1) OR LOWER(email) = LOWER($2)`,
+      [rut, email],
+    );
+    if (!filas.length) return null;
+    const coincide =
+      filas.length === 1 &&
+      String(filas[0].rut).toUpperCase() === String(rut).toUpperCase() &&
+      String(filas[0].email).toLowerCase() === String(email).toLowerCase();
+    if (!coincide) {
+      // el RUT o el correo pertenecen a cuentas distintas, o solo coincide uno de los dos
+      throw new ConflictException({
+        statusCode: 409,
+        message:
+          'El RUT o el correo ya pertenecen a una cuenta con otros datos. Para registrar a la misma persona usa su RUT y correo originales.',
+        error: 'Conflict',
+      });
+    }
+    return filas[0];
+  }
+
+  /**
+   * Agrega a un dueño que ya existe en otro condominio. Solo locatarios: no cambia su contraseña ni
+   * su rol, y no se puede usar para tomar una cuenta de administrador o guardia de otro condominio.
+   */
+  private async vincularIdentidadExistente(
+    existente: { id: number; rut: string; email: string; rol: RolUsuario; activo: boolean },
+    rol: RolUsuario,
+    idCasa: number | undefined,
+    condominioId: number,
+  ): Promise<Usuario> {
+    if (existente.rol !== RolUsuario.LOCATARIO || rol !== RolUsuario.LOCATARIO || !existente.activo) {
+      throw new ConflictException({
+        statusCode: 409,
+        message: 'El email o RUT ya se encuentra registrado con otro tipo de cuenta.',
+        error: 'Conflict',
+      });
+    }
+    const yaEsta = await this.dataSource.query(
+      `SELECT 1 FROM usuario_condominio WHERE usuario_id = $1 AND condominio_id = $2 AND activo = TRUE`,
+      [existente.id, condominioId],
+    );
+    if (yaEsta.length) {
+      throw new ConflictException({
+        statusCode: 409,
+        message: 'Esta persona ya está registrada en tu condominio.',
+        error: 'Conflict',
+      });
+    }
+    try {
+      await this.dataSource.transaction(async (em) => {
+        await em.query(
+          `INSERT INTO usuario_condominio (usuario_id, condominio_id, es_principal)
+           VALUES ($1, $2, FALSE)
+           ON CONFLICT (usuario_id, condominio_id) DO UPDATE SET activo = TRUE`,
+          [existente.id, condominioId],
+        );
+        const u = (await em.query(
+          `SELECT id, nombre, rut, email FROM usuarios WHERE id = $1`,
+          [existente.id],
+        ))[0];
+        await sincronizarFicha(em, 'locatario', u, condominioId, {
+          yaTeniaRol: false,
+          idCasa,
+        });
+      });
+    } catch (error: any) {
+      if (error instanceof HttpException) throw error;
+      if (error.code === '23505') {
+        throw new ConflictException({
+          statusCode: 409,
+          message: 'Esta persona ya está registrada en tu condominio.',
+          error: 'Conflict',
+        });
+      }
+      throw new InternalServerErrorException('Error interno al crear el usuario.');
+    }
+    const usuario = await this.usuariosRepo.findOne({ where: { id: existente.id } });
+    return this.sinPassword(usuario as Usuario);
+  }
+
   /** Crea el usuario y su membresía en el condominio del administrador, en una sola transacción. */
   async create(dto: CreateUsuarioDto, condominioId: number): Promise<Usuario> {
     const { id_casa, ...datos } = dto;
     if (datos.rol === RolUsuario.LOCATARIO && !id_casa) {
       throw new BadRequestException('Debes seleccionar la casa del locatario.');
+    }
+    // La misma persona (mismo RUT y correo) puede ser dueña en varios condominios: se reutiliza su
+    // cuenta y solo se le agrega la membresía y su ficha en este condominio.
+    const existente = await this.buscarIdentidadExistente(datos.rut, datos.email);
+    if (existente) {
+      return this.vincularIdentidadExistente(existente, datos.rol, id_casa, condominioId);
     }
     const hashedPassword = await bcrypt.hash(datos.password, 10);
     try {
@@ -191,6 +284,22 @@ export class UsuariosService {
    * No distingue mayúsculas: primero busca el correo exacto y, si no está, acepta la única
    * coincidencia ignorando mayúsculas (con dos o más no se adivina).
    */
+  /** Usuario con lo necesario para emitir una sesión (token_version no se selecciona por defecto). */
+  async findByIdParaSesion(id: number): Promise<Usuario | null> {
+    return this.usuariosRepo.findOne({
+      where: { id },
+      select: {
+        id: true,
+        nombre: true,
+        rut: true,
+        email: true,
+        rol: true,
+        activo: true,
+        token_version: true,
+      },
+    });
+  }
+
   async findByEmail(email: string): Promise<Usuario | null> {
     const select: FindOptionsSelect<Usuario> = {
       id: true,

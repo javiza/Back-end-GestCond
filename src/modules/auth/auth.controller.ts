@@ -14,6 +14,7 @@ import { Throttle } from '@nestjs/throttler';
 import { borrarCookieSesion, entregarSesion, tokenDePeticion } from './sesion-cookie';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import { CambiarCondominioDto } from './dto/cambiar-condominio.dto';
 import { RegistroCondominioDto } from './dto/registro-condominio.dto';
 import { RegistroCondominioService } from './registro-condominio.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -70,6 +71,26 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     return entregarSesion(req, res, await this.authService.login(loginDto));
+  }
+
+  // Cambiar de condominio (personas con casa en más de un condominio): emite una sesión nueva.
+  @Post('cambiar-condominio')
+  @PermitirSinSuscripcion()
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Cambiar el condominio de la sesión' })
+  async cambiarCondominio(
+    @Body() dto: CambiarCondominioDto,
+    @Req() req: Request & { user?: any },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const usuarioId = Number(req.user?.sub ?? req.user?.id ?? req.user?.userId);
+    return entregarSesion(
+      req,
+      res,
+      await this.authService.cambiarCondominio(usuarioId, dto.condominio_id),
+    );
   }
 
   // Cerrar sesión: borra la cookie httpOnly (el JavaScript de la página no puede hacerlo).
