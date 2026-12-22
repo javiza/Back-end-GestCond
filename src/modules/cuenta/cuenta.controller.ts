@@ -18,8 +18,9 @@ import type { UsuarioAutenticado } from '../auth/sesion-validator.service';
 import { PermitirSinSuscripcion } from '../suscripcion/permitir-sin-suscripcion.decorator';
 import { CuentaService } from './cuenta.service';
 import { DerechosService } from './derechos.service';
-import { AceptarPoliticaDto, SolicitudDerechoDto } from './dto/derechos.dto';
+import { AceptarPoliticaDto, MarcarTutorialDto, SolicitudDerechoDto } from './dto/derechos.dto';
 import { PoliticaService } from './politica.service';
+import { TutorialService } from './tutorial.service';
 import { entregarSesion, tokenDePeticion } from '../auth/sesion-cookie';
 import { RecuperacionService } from './recuperacion.service';
 import { EliminacionService } from './eliminacion.service';
@@ -74,6 +75,7 @@ export class CuentaController {
     private readonly service: CuentaService,
     private readonly derechos: DerechosService,
     private readonly politica: PoliticaService,
+    private readonly tutorial: TutorialService,
     private readonly eliminacion: EliminacionService,
   ) {}
 
@@ -129,6 +131,21 @@ export class CuentaController {
   @ApiOperation({ summary: 'Aceptar los términos de uso y la política de privacidad vigentes' })
   aceptarPolitica(@Req() req: Peticion, @Body() dto: AceptarPoliticaDto) {
     return this.politica.aceptar(req.user, dto.version);
+  }
+
+  /** Tutorial guiado: ¿ya lo vio esta persona? (se recuerda en el servidor, no en el navegador). */
+  @Get('tutorial')
+  @ApiOperation({ summary: '¿Ya vio esta persona el tutorial guiado vigente?' })
+  estadoTutorial(@Req() req: Peticion) {
+    return this.tutorial.estado(req.user);
+  }
+
+  @Post('tutorial')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @ApiOperation({ summary: 'Marcar el tutorial guiado como completado u omitido' })
+  marcarTutorial(@Req() req: Peticion, @Body() dto: MarcarTutorialDto) {
+    return this.tutorial.marcarVisto(req.user, dto.estado);
   }
 
   @Get('mis-datos')

@@ -6,6 +6,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
+import { esCaidaDeConexion } from './database/pg-conexion';
 import { runPendingMigrations } from './database/run-migrations';
 import { fabricaErroresValidacion } from './common/validation/mensajes-validacion';
 import {
@@ -13,6 +14,25 @@ import {
   protegerCsrf,
   revisarConfigCookie,
 } from './modules/auth/sesion-cookie';
+
+// Una conexión a la base que se corta sola (ocurre en bases remotas) no debe tumbar el servidor:
+// se registra y el pool abre otra. Cualquier otro error no controlado sí detiene el proceso.
+process.on('uncaughtException', (err) => {
+  if (esCaidaDeConexion(err)) {
+    new Logger('Postgres').warn(`Conexión cortada por la base de datos: ${err.message}\n${err.stack ?? ''}`);
+    return;
+  }
+  new Logger('Proceso').error(err?.stack ?? String(err));
+  process.exit(1);
+});
+process.on('unhandledRejection', (motivo) => {
+  if (esCaidaDeConexion(motivo)) {
+    new Logger('Postgres').warn(`Conexión cortada por la base de datos: ${(motivo as Error).message}`);
+    return;
+  }
+  new Logger('Proceso').error(String((motivo as Error)?.stack ?? motivo));
+  process.exit(1);
+});
 
 async function bootstrap() {
   // Migraciones automáticas (candado + fallo = no arrancar). Ver src/database/run-migrations.ts
@@ -94,4 +114,8 @@ async function bootstrap() {
     logger.log(`Swagger disponible en: http://localhost:${PORT}/api`);
 }
 
-void bootstrap();
+// Si el arranque falla (p. ej. migraciones), el proceso debe terminar con error: nunca quedar vivo sin servir.
+bootstrap().catch((err) => {
+  new Logger('Bootstrap').error(`No se pudo iniciar el servidor: ${err?.stack ?? err}`);
+  process.exit(1);
+});

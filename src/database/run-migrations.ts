@@ -4,6 +4,7 @@ import * as bcrypt from 'bcryptjs';
 import { join } from 'path';
 import dataSource from '../data-source';
 import { BASELINE_EXTRAS_SQL } from './baseline-extras';
+import { esCaidaDeConexion } from './pg-conexion';
 
 /** Clave del candado de PostgreSQL que serializa las migraciones entre instancias. */
 const MIGRATION_LOCK_KEY = 727274;
@@ -23,6 +24,22 @@ const MIGRATION_LOCK_KEY = 727274;
  */
 export async function runPendingMigrations(): Promise<void> {
   const log = new Logger('Migraciones');
+  const INTENTOS = 4;
+  for (let intento = 1; ; intento++) {
+    try {
+      return await ejecutarMigraciones(log);
+    } catch (e) {
+      // Una base remota puede cortar la conexión (o estar despertando): se reintenta antes de rendirse.
+      // Es seguro repetir: el candado se libera solo al caer la conexión y las migraciones ya aplicadas no se repiten.
+      if (!esCaidaDeConexion(e) || intento >= INTENTOS) throw e;
+      log.warn(`Conexión con la base interrumpida durante las migraciones (intento ${intento}/${INTENTOS}); reintentando en 3 s...`);
+      if (dataSource.isInitialized) await dataSource.destroy().catch(() => undefined);
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+}
+
+async function ejecutarMigraciones(log: Logger): Promise<void> {
   if ((process.env.RUN_MIGRATIONS ?? 'true').toLowerCase() === 'false') {
     log.warn('RUN_MIGRATIONS=false: no se ejecutan migraciones automáticas.');
     return;
@@ -31,6 +48,12 @@ export async function runPendingMigrations(): Promise<void> {
   await dataSource.initialize();
   const lockRunner = dataSource.createQueryRunner();
   await lockRunner.connect();
+  // Esta conexión queda reservada (con el candado) mientras corren las migraciones. Un cliente
+  // reservado sin escucha de errores tumba el proceso si el servidor la corta; así solo se avisa
+  // (si se pierde, PostgreSQL libera el candado por sí solo).
+  (lockRunner as any).databaseConnection?.on?.('error', (e: Error) =>
+    log.warn(`La conexión del candado de migraciones se interrumpió: ${e.message}`),
+  );
   try {
     const t = await lockRunner.query(
       `SELECT to_regclass('public.usuarios') AS t`,
@@ -71,12 +94,13 @@ export async function runPendingMigrations(): Promise<void> {
       for (const m of ejecutadas) log.log(`✔ ${m.name}`);
       log.log(`Migraciones completadas (${ejecutadas.length}).`);
     } finally {
-      await lockRunner.query(`SELECT pg_advisory_unlock($1)`, [
-        MIGRATION_LOCK_KEY,
-      ]);
+      // Si la conexión ya se cayó, el candado se liberó solo: no es motivo para fallar.
+      await lockRunner
+        .query(`SELECT pg_advisory_unlock($1)`, [MIGRATION_LOCK_KEY])
+        .catch((e: Error) => log.warn(`No se pudo liberar el candado (ya liberado): ${e.message}`));
     }
   } finally {
-    await lockRunner.release();
+    await lockRunner.release().catch(() => undefined);
     await dataSource.destroy();
   }
   await crearAdminInicial(log);

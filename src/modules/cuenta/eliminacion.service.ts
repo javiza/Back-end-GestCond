@@ -118,8 +118,8 @@ export class EliminacionService {
     await m.query(
       `UPDATE usuarios u
           SET nombre = 'Usuario eliminado', email = 'eliminado-' || u.id || '@anonimo.invalid',
-              rut = 'ANON-' || u.id, password = '!', activo = FALSE, token_version = token_version + 1
-        WHERE u.rol <> 'super_admin' AND u.rut NOT LIKE 'ANON-%'
+              rut = 'A' || u.id, password = '!', activo = FALSE, token_version = token_version + 1
+        WHERE u.rol <> 'super_admin' AND u.rut NOT LIKE 'A%'
           AND EXISTS (SELECT 1 FROM usuario_condominio x WHERE x.usuario_id = u.id AND x.condominio_id = $1)
           AND NOT EXISTS (SELECT 1 FROM usuario_condominio y WHERE y.usuario_id = u.id AND y.condominio_id <> $1 AND y.activo)`,
       [cid],

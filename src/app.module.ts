@@ -33,6 +33,7 @@ import { ComunicacionesModule } from './modules/comunicaciones/comunicaciones.mo
 import { CuentaModule } from './modules/cuenta/cuenta.module';
 import { TerminologiaModule } from './modules/terminologia/terminologia.module';
 import { ComunidadModule } from './modules/comunidad/comunidad.module';
+import { POOL_EXTRA, poolErrorHandler } from './database/pg-conexion';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
@@ -56,6 +57,8 @@ import { ComunidadModule } from './modules/comunidad/comunidad.module';
         synchronize: false,
 
         //  Evita caídas y mejora reconexión con Render
+        extra: POOL_EXTRA,
+        poolErrorHandler,
         retryAttempts: 15,
         retryDelay: 3000,
         keepConnectionAlive: true,

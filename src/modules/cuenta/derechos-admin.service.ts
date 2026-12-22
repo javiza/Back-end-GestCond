@@ -153,7 +153,7 @@ export class DerechosAdminService {
     // Fichas del condominio (el rut del titular sale de la propia ficha, no del cliente).
     for (const t of ['residentes', 'guardias'] as const) {
       const res = await m.query(
-        `UPDATE ${t} SET nombre = 'Persona eliminada', rut = 'ANON-' || id,
+        `UPDATE ${t} SET nombre = 'Persona eliminada', rut = 'A' || id,
                 email = 'eliminado-' || id || '@anonimo.invalid', telefono = NULL, activo = FALSE
           WHERE id_usuario = $1 AND condominio_id = $2`,
         [usuarioId, cid],
@@ -173,7 +173,7 @@ export class DerechosAdminService {
     }
     await m.query(
       `UPDATE usuarios SET nombre = 'Usuario eliminado', email = 'eliminado-' || id || '@anonimo.invalid',
-              rut = 'ANON-' || id, password = '!', activo = FALSE, token_version = token_version + 1
+              rut = 'A' || id, password = '!', activo = FALSE, token_version = token_version + 1
         WHERE id = $1`,
       [usuarioId],
     );

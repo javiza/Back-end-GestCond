@@ -26,3 +26,8 @@ export class AceptarPoliticaDto {
   @MaxLength(20)
   version: string;
 }
+
+export class MarcarTutorialDto {
+  @IsIn(['completado', 'omitido'])
+  estado: 'completado' | 'omitido';
+}

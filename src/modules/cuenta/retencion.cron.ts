@@ -13,8 +13,8 @@ import { DataSource } from 'typeorm';
  *   RETENCION_MENSAJES_MESES           correos y WhatsApp guardados en la app (defecto 12)
  *   RETENCION_SOLICITUDES_ACCESO_MESES solicitudes de acceso con datos de la visita (defecto 12)
  *   RETENCION_NOTIFICACIONES_MESES     notificaciones internas (defecto 12)
- * Las solicitudes de derechos (solicitudes_derechos / solicitudes_titular) NO se purgan: son la
- * evidencia de que se respondieron en plazo.
+ * Las solicitudes de derechos se conservan como evidencia; las solicitudes externas de eliminación
+ * cerradas se purgan 12 meses después de su recepción.
  */
 /** Sin variable definida rige el plazo por defecto; `0` apaga esa purga. */
 const meses = (v: string | undefined, porDefecto: number) => {
@@ -64,11 +64,11 @@ export class RetencionCron {
           `UPDATE usuarios
               SET nombre = 'Usuario eliminado',
                   email = 'eliminado-' || id || '@anonimo.invalid',
-                  rut = 'ANON-' || id,
+                  rut = 'A' || id,
                   password = '!',
                   token_version = token_version + 1
             WHERE activo = FALSE
-              AND rut NOT LIKE 'ANON-%'
+              AND rut NOT LIKE 'A%'
               AND desactivado_en < now() - make_interval(months => $1)`,
           [inactivos],
         );
@@ -115,13 +115,37 @@ export class RetencionCron {
         defecto: 12,
         sql: `DELETE FROM notificaciones WHERE creado_en < now() - make_interval(months => $1)`,
       },
+      {
+        nombre: 'Solicitudes externas de eliminación cerradas',
+        env: 'RETENCION_SOLICITUDES_ELIMINACION_MESES',
+        defecto: 12,
+        sql: `DELETE FROM solicitudes_eliminacion_cuenta
+               WHERE fecha_recepcion < now() - make_interval(months => $1)
+                 AND estado IN ('RESUELTA','RECHAZADA','PENDIENTE_TRANSFERENCIA')`,
+      },
+      {
+        nombre: 'Solicitudes de eliminación no verificadas vencidas',
+        env: 'RETENCION_SOLICITUDES_ELIMINACION_NO_VERIFICADAS_DIAS',
+        defecto: 30,
+        sql: `DELETE FROM solicitudes_eliminacion_cuenta
+               WHERE fecha_recepcion < now() - make_interval(days => $1)
+                 AND estado IN ('RECIBIDA','EN_VERIFICACION')`,
+      },
+      {
+        nombre: 'Códigos OTP de eliminación vencidos',
+        env: 'RETENCION_CODIGOS_ELIMINACION_DIAS',
+        defecto: 1,
+        sql: `UPDATE solicitudes_eliminacion_cuenta
+                 SET codigo_hash = NULL, codigo_expira_en = NULL
+               WHERE codigo_expira_en < now() - make_interval(days => $1)`,
+      },
     ];
     for (const t of tareas) {
       const n = meses(process.env[t.env], t.defecto);
       if (!n) continue;
       try {
         const r = await this.ds.query(t.sql, [n]);
-        this.logger.log(`${t.nombre}: purga (> ${n} meses): ${r?.[1] ?? '?'}`);
+        this.logger.log(`${t.nombre}: tarea de retención (${n} unidades): ${r?.[1] ?? '?'}`);
       } catch (e) {
         this.logger.error(`Error en la purga de «${t.nombre}»`, e as Error);
       }

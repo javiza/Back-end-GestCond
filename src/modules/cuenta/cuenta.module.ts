@@ -11,12 +11,13 @@ import { RetencionCron } from './retencion.cron';
 import { SuscripcionModule } from '../suscripcion/suscripcion.module';
 import { EliminacionService } from './eliminacion.service';
 import { PoliticaService } from './politica.service';
+import { TutorialService } from './tutorial.service';
 import { RecuperacionService } from './recuperacion.service';
 
 /** Datos y contraseña de la propia cuenta, y recuperación de contraseña por correo. */
 @Module({
   imports: [AuthModule, UsuariosModule, ComunicacionesModule, SuscripcionModule],
   controllers: [RecuperacionController, CuentaController, DerechosAdminController],
-  providers: [CuentaService, PoliticaService, RecuperacionService, DerechosService, DerechosAdminService, EliminacionService, RetencionCron],
+  providers: [CuentaService, PoliticaService, TutorialService, RecuperacionService, DerechosService, DerechosAdminService, EliminacionService, RetencionCron],
 })
 export class CuentaModule {}

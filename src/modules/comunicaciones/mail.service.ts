@@ -82,6 +82,47 @@ export class MailService {
     };
   }
 
+  /** Respaldo de la plataforma mediante Resend API (HTTPS; no usa puertos SMTP). */
+  private async enviarResend(c: Correo): Promise<ResultadoCorreo> {
+    const apiKey = process.env.RESEND_API_KEY?.trim();
+    const from = process.env.RESEND_FROM?.trim();
+    if (!apiKey || !from) {
+      return { ok: false, error: 'Resend no está configurado (RESEND_API_KEY / RESEND_FROM).' };
+    }
+
+    try {
+      const respuesta = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from,
+          to: [c.para],
+          subject: c.asunto,
+          text: c.texto,
+          ...(c.enRespuestaA ? { headers: { 'In-Reply-To': c.enRespuestaA, References: c.enRespuestaA } } : {}),
+          ...(process.env.RESEND_REPLY_TO?.trim()
+            ? { reply_to: process.env.RESEND_REPLY_TO.trim() }
+            : {}),
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const cuerpo = await respuesta.json().catch(() => ({}));
+      if (!respuesta.ok) {
+        const detalle = typeof cuerpo?.message === 'string' ? cuerpo.message : `HTTP ${respuesta.status}`;
+        this.logger.warn(`Resend rechazó el correo: ${detalle.slice(0, 300)}`);
+        return { ok: false, error: `Resend: ${detalle.slice(0, 300)}` };
+      }
+      return { ok: true, messageId: cuerpo?.id };
+    } catch (e: any) {
+      const error = String(e?.message ?? 'Error de conexión con Resend').slice(0, 300);
+      this.logger.warn(`No se pudo enviar correo mediante Resend: ${error}`);
+      return { ok: false, error };
+    }
+  }
+
   async enviar(s: ServidorSmtp, c: Correo): Promise<ResultadoCorreo> {
     try {
       const destino = s.validarDestino
@@ -168,6 +209,21 @@ export class MailService {
       resultado = await this.enviar(s, c);
       if (resultado.ok) return resultado;
     }
-    return resultado;
+
+    // Resend es el respaldo final de la plataforma: funciona por HTTPS en Render Free.
+    const resend = await this.enviarResend(c);
+    if (resend.ok) return resend;
+    if (resend.error?.includes('no está configurado')) return resultado;
+    return resend;
   }
+  /** Envío institucional para formularios públicos (sin sesión ni servidor SMTP del condominio). */
+  async enviarPlataforma(c: Correo): Promise<ResultadoCorreo> {
+    const plataforma = this.servidorPlataforma();
+    if (plataforma) {
+      const resultado = await this.enviar(plataforma, c);
+      if (resultado.ok) return resultado;
+    }
+    return this.enviarResend(c);
+  }
+
 }

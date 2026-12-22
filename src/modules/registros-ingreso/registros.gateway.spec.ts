@@ -62,7 +62,7 @@ describe('RegistrosGateway - salas por condominio', () => {
 
     it('acepta la cookie desde un origen permitido', async () => {
       const { gw } = montar(payload());
-      const c = conCookie('https://front-end-gestcond.onrender.com');
+      const c = conCookie('https://control-accesos-ti1b.onrender.com');
       await gw.handleConnection(c as any);
       expect(c.join).toHaveBeenCalledWith('condominio:3');
     });

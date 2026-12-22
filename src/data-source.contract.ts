@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { DataSource } from 'typeorm';
+import { POOL_EXTRA, poolErrorHandler } from './database/pg-conexion';
 
 /**
  * DataSource SOLO para el CLI de migraciones (no lo usa la aplicación).
@@ -19,6 +20,8 @@ export default new DataSource({
           rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED === 'true',
         },
   synchronize: false,
+  extra: POOL_EXTRA,
+  poolErrorHandler,
   migrations: [__dirname + '/database/migrations-contract/*{.ts,.js}'],
   migrationsTableName: 'typeorm_migrations_contract',
   migrationsTransactionMode: 'each',
