@@ -555,10 +555,16 @@ export class SuscripcionService {
         `UPDATE suscripciones
             SET estado = $2, intentos_cobro = $3, proximo_intento_cobro = ${ts(4)}, fecha_actualizacion = NOW(),
                 -- al suspenderse se corta el acceso y empieza a correr el plazo de retención de datos
-                acceso_cortado_en = CASE WHEN $2 = 'SUSPENDED' THEN COALESCE(acceso_cortado_en, NOW())
+                acceso_cortado_en = CASE WHEN $5::boolean THEN COALESCE(acceso_cortado_en, NOW())
                                          ELSE acceso_cortado_en END
           WHERE id = $1`,
-        [f.id, r.estado, r.intentos, r.proximoIntento?.toISOString() ?? null],
+        [
+          f.id,
+          r.estado,
+          r.intentos,
+          r.proximoIntento?.toISOString() ?? null,
+          r.estado === 'SUSPENDED',
+        ],
       );
       await this.evento(
         em,
