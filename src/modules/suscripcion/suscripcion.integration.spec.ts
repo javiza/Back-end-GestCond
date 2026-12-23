@@ -307,6 +307,13 @@ run('Suscripción (integración)', () => {
     expect(flow.cobros).toHaveLength(0);
   });
 
+  it('dos "Pagar ahora" simultáneos generan un solo cargo', async () => {
+    const { cid, uid } = await nuevo('TRIAL');
+    await inscribir(cid, uid);
+    await Promise.allSettled([svc.pagarAhora(cid), svc.pagarAhora(cid)]);
+    expect(flow.cobros).toHaveLength(1);
+  });
+
   it('suscripción antigua ACTIVE sin cobro programado sigue exenta', async () => {
     const { cid } = await nuevo('TRIAL');
     await ds.query(

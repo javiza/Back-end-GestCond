@@ -389,6 +389,8 @@ export class SuscripcionService {
     const previo = await this.conciliarPendientes(f, !!opts.manual);
     if (previo) return previo;
     f = (await this.filaPorId(suscripcionId))!;
+    // otra petición pudo activar el plan mientras esta esperaba
+    if (opts.manual && f.estado === 'ACTIVE') return { estado: 'PAGADO' };
 
     // 2) cobro nuevo
     const [{ n }] = await this.dataSource.query(
@@ -414,6 +416,16 @@ export class SuscripcionService {
     } catch (e: any) {
       if (e?.code === '23505') return { estado: 'PENDIENTE' };
       throw e;
+    }
+
+    // Ya con el cobro reservado, se comprueba que nadie haya pagado este periodo entretanto
+    const actual = (await this.filaPorId(suscripcionId))!;
+    if (
+      actual.periodo_actual_fin?.getTime?.() !==
+      f.periodo_actual_fin?.getTime?.()
+    ) {
+      await this.marcarPago(pagoId, 'ANULADO');
+      return { estado: 'PAGADO' };
     }
 
     let r: FlowPago;
