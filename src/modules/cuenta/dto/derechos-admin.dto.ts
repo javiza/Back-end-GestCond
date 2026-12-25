@@ -11,7 +11,8 @@ import {
 } from 'class-validator';
 import { TIPOS_DERECHO } from './derechos.dto';
 
-const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+const trim = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
 
 /** Solicitud de una persona sin cuenta (visita, proveedor…) que la administración registra. */
 export class RegistrarSolicitudTitularDto {
@@ -46,14 +47,18 @@ export type OrigenSolicitud = (typeof ORIGENES_SOLICITUD)[number];
 
 export class GestionarSolicitudDto {
   @IsOptional()
-  @IsIn(['en_proceso', 'resuelta', 'rechazada'], { message: 'Estado no válido' })
+  @IsIn(['en_proceso', 'resuelta', 'rechazada'], {
+    message: 'Estado no válido',
+  })
   estado?: 'en_proceso' | 'resuelta' | 'rechazada';
 
   /** Respuesta al titular. Obligatoria (fundada) al rechazar o prorrogar. */
   @IsOptional()
   @Transform(trim)
   @IsString()
-  @MinLength(10, { message: 'La respuesta debe explicar el motivo (mínimo 10 caracteres)' })
+  @MinLength(10, {
+    message: 'La respuesta debe explicar el motivo (mínimo 10 caracteres)',
+  })
   @MaxLength(1000)
   respuesta?: string;
 

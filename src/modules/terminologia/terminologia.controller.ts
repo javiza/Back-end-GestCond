@@ -21,7 +21,7 @@ export class TerminologiaController {
   @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.GUARDIA, RolUsuario.LOCATARIO)
   @ApiOperation({
     summary:
-      'Cómo se llaman las unidades del condominio (casas, habitaciones o departamentos)',
+      'Cómo se llaman las unidades del condominio (casas, departamentos o destinos de una empresa)',
   })
   obtener(@CondominioId() condominioId: number) {
     return this.service.obtener(condominioId);

@@ -16,6 +16,7 @@ import { AutorizacionQR } from './entities/autorizacion_qr.entity';
 import {
   ActualizarAutorizacionDto,
   CrearAutorizacionDto,
+  CrearVisitaTelefonicaDto,
   MAX_ACOMPANANTES_QR,
 } from './dto/create-autorizacion_qr.dto';
 import {
@@ -26,6 +27,7 @@ import { ValidarQRDto } from './dto/validar-qr.dto';
 import { RolUsuario, Usuario } from '../usuarios/entities/usuarios.entity';
 import { Topics } from '../../kafka/topics';
 import { RegistrosIngresosService } from '../registros-ingreso/registros-ingreso.service';
+import { esEmpresa } from '../../common/tenant/solo-personal';
 
 /** Datos del usuario autenticado que el servicio necesita (salen del JWT, nunca del body). */
 export interface UsuarioAuth {
@@ -53,6 +55,11 @@ const HORAS_VENTANA_POR_DEFECTO = 3;
 const MAX_ANTICIPACION_HORAS =
   Number(process.env.QR_MAX_ANTICIPACION_HORAS) || 24;
 const ZONA_HORARIA = process.env.TZ_CONDOMINIO || 'America/Santiago';
+
+/** Prefijo interno de las visitas anotadas por el guardia tras un aviso telefónico (sin QR). */
+const PREFIJO_TELEFONICA = 'TEL-';
+const esTelefonica = (codigo?: string | null) =>
+  !!codigo?.startsWith(PREFIJO_TELEFONICA);
 
 const textoHorario = (f: Date) =>
   new Intl.DateTimeFormat('es-CL', {
@@ -644,7 +651,8 @@ export class AutorizacionQRService {
     const filas: any[] = await this.repo.query(
       `SELECT q.id, q.nombre_visita, q.tipo_visita, q.lugar_destino, q.patente, q.tipo_vehiculo,
               q.llegada_desde, q.llegada_hasta,
-              u.nombre AS autorizado_por,
+              CASE WHEN q.codigo_qr LIKE 'TEL-%' THEN q.motivo ELSE u.nombre END AS autorizado_por,
+              q.codigo_qr LIKE 'TEL-%' AS telefonica,
               1 + (SELECT COUNT(*) FROM autorizacion_qr_acompanantes a WHERE a.autorizacion_id = q.id)::int AS total_personas
          FROM autorizacion_qr q
          LEFT JOIN usuarios u ON u.id = q.id_usuario
@@ -660,6 +668,70 @@ export class AutorizacionQRService {
       ...f,
       estado_horario: estadoHorario(f, ahora).estado,
     }));
+  }
+
+  private async exigirModoEmpresa(condominioId: number) {
+    if (!(await esEmpresa(this.repo, condominioId))) {
+      throw new ForbiddenException(
+        'Esta función solo está disponible en modo empresa.',
+      );
+    }
+  }
+
+  /** Visita avisada por teléfono: la anota el guardia y no se entrega ningún QR. */
+  async programarTelefonica(
+    dto: CrearVisitaTelefonicaDto,
+    user: UsuarioAuth,
+    condominioId: number,
+  ) {
+    await this.exigirModoEmpresa(condominioId);
+    await this.exigirTurnoSiEsGuardia(user, condominioId);
+    const { coordinado_con, ...datos } = dto;
+    return this.crear(
+      {
+        ...datos,
+        motivo: coordinado_con.trim(),
+        codigo_qr:
+          PREFIJO_TELEFONICA + randomBytes(8).toString('hex').toUpperCase(),
+      },
+      user,
+      condominioId,
+    );
+  }
+
+  /** El guardia confirma desde la lista que la persona llegó (sin escanear). */
+  async confirmarLlegada(
+    id: number,
+    user: UsuarioAuth,
+    condominioId: number,
+    claveEnvio?: string,
+  ) {
+    await this.exigirModoEmpresa(condominioId);
+    const aut = await this.repo.findOne({
+      where: { id, condominio_id: condominioId },
+    });
+    if (!aut) throw new NotFoundException('Visita no encontrada.');
+    if (estadoAutorizacion(aut) === 'no_ingreso') {
+      throw new BadRequestException('Esta visita era para un día anterior.');
+    }
+    return this.validarQR(
+      { codigo_qr: aut.codigo_qr, clave_envio: claveEnvio },
+      user,
+      condominioId,
+    );
+  }
+
+  /** Quita una visita telefónica que aún no llega (se canceló o se anotó mal). */
+  async quitarTelefonica(id: number, user: UsuarioAuth, condominioId: number) {
+    await this.exigirModoEmpresa(condominioId);
+    await this.exigirTurnoSiEsGuardia(user, condominioId);
+    const aut = await this.autorizacionEditable(id, user, condominioId);
+    if (!esTelefonica(aut.codigo_qr)) {
+      throw new ForbiddenException(
+        'Solo puedes quitar visitas anotadas por teléfono.',
+      );
+    }
+    return this.eliminar(id, user, condominioId);
   }
 
   /**
@@ -699,11 +771,29 @@ export class AutorizacionQRService {
       );
     }
 
+    // Reintento de un ingreso que sí se guardó (no llegó la respuesta): se confirma sin repetirlo
+    const repetido = dto.clave_envio
+      ? await this.registros.porClaveEnvio(dto.clave_envio, condominioId)
+      : null;
+    if (repetido && repetido.autorizacionQR?.id === autorizacion.id) {
+      return {
+        ok: true,
+        message: 'El ingreso ya estaba registrado.',
+        autorizacion_id: autorizacion.id,
+        nombre_visita: autorizacion.nombre_visita,
+        ingresos_registrados:
+          1 + (await this.acompanantesDe(autorizacion.id, condominioId)).length,
+      };
+    }
+
     // Sin turno en curso del guardia no se confirma ningún ingreso.
     await this.registros.exigirTurnoActivo(idGuardia, condominioId);
 
     const ahora = new Date();
-    const fueraDeHorario = estadoHorario(autorizacion, ahora).mensaje;
+    // En las telefónicas la hora es solo estimada: basta con que sea el día.
+    const fueraDeHorario = esTelefonica(autorizacion.codigo_qr)
+      ? null
+      : estadoHorario(autorizacion, ahora).mensaje;
     if (fueraDeHorario) {
       this.kafka.emit(Topics.AUTORIZACION_RECHAZADA, {
         condominio_id: condominioId,
@@ -752,8 +842,11 @@ export class AutorizacionQRService {
         {
           idGuardia,
           idAutorizacion: autorizacion.id,
+          claveEnvio: dto.clave_envio,
           tipoVisita: dto.tipo_visita ?? autorizacion.tipo_visita ?? 'visita',
-          autorizadoPor: autorizacion.usuario?.nombre ?? null,
+          autorizadoPor: esTelefonica(autorizacion.codigo_qr)
+            ? (autorizacion.motivo ?? null)
+            : (autorizacion.usuario?.nombre ?? null),
           lugarDestino: autorizacion.lugar_destino ?? null,
           patente: dto.patente ?? autorizacion.patente ?? null,
           tipoVehiculo: dto.tipo_vehiculo ?? autorizacion.tipo_vehiculo ?? null,

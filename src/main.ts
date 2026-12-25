@@ -19,7 +19,9 @@ import {
 // se registra y el pool abre otra. Cualquier otro error no controlado sí detiene el proceso.
 process.on('uncaughtException', (err) => {
   if (esCaidaDeConexion(err)) {
-    new Logger('Postgres').warn(`Conexión cortada por la base de datos: ${err.message}\n${err.stack ?? ''}`);
+    new Logger('Postgres').warn(
+      `Conexión cortada por la base de datos: ${err.message}\n${err.stack ?? ''}`,
+    );
     return;
   }
   new Logger('Proceso').error(err?.stack ?? String(err));
@@ -27,7 +29,9 @@ process.on('uncaughtException', (err) => {
 });
 process.on('unhandledRejection', (motivo) => {
   if (esCaidaDeConexion(motivo)) {
-    new Logger('Postgres').warn(`Conexión cortada por la base de datos: ${(motivo as Error).message}`);
+    new Logger('Postgres').warn(
+      `Conexión cortada por la base de datos: ${(motivo as Error).message}`,
+    );
     return;
   }
   new Logger('Proceso').error(String((motivo as Error)?.stack ?? motivo));
@@ -116,6 +120,8 @@ async function bootstrap() {
 
 // Si el arranque falla (p. ej. migraciones), el proceso debe terminar con error: nunca quedar vivo sin servir.
 bootstrap().catch((err) => {
-  new Logger('Bootstrap').error(`No se pudo iniciar el servidor: ${err?.stack ?? err}`);
+  new Logger('Bootstrap').error(
+    `No se pudo iniciar el servidor: ${err?.stack ?? err}`,
+  );
   process.exit(1);
 });

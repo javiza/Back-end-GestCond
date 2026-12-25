@@ -23,52 +23,61 @@ export class DerechosService {
 
     const porUsuario = (sql: string) => this.ds.query(sql, [u.id]);
 
-    const [condominios, aceptaciones, residentes, guardias, solicitudes, ingresos, autorizaciones, accesos, notificaciones] =
-      await Promise.all([
-        porUsuario(
-          `SELECT c.nombre AS condominio, uc.activo, uc.es_principal
+    const [
+      condominios,
+      aceptaciones,
+      residentes,
+      guardias,
+      solicitudes,
+      ingresos,
+      autorizaciones,
+      accesos,
+      notificaciones,
+    ] = await Promise.all([
+      porUsuario(
+        `SELECT c.nombre AS condominio, uc.activo, uc.es_principal
              FROM usuario_condominio uc JOIN condominios c ON c.id = uc.condominio_id
             WHERE uc.usuario_id = $1`,
-        ),
-        porUsuario(
-          `SELECT version_politica, aceptado_en FROM aceptaciones_datos
+      ),
+      porUsuario(
+        `SELECT version_politica, aceptado_en FROM aceptaciones_datos
             WHERE usuario_id = $1 ORDER BY aceptado_en`,
-        ),
-        porUsuario(
-          `SELECT nombre, rut, email, telefono, es_dueno, activo, fecha_creacion
+      ),
+      porUsuario(
+        `SELECT nombre, rut, email, telefono, es_dueno, activo, fecha_creacion
              FROM residentes WHERE id_usuario = $1`,
-        ),
-        porUsuario(
-          `SELECT nombre, rut, email, telefono, activo, fecha_creacion
+      ),
+      porUsuario(
+        `SELECT nombre, rut, email, telefono, activo, fecha_creacion
              FROM guardias WHERE id_usuario = $1`,
-        ),
-        porUsuario(
-          `SELECT tipo, estado, creada_en, vence_en, resuelta_en
+      ),
+      porUsuario(
+        `SELECT tipo, estado, creada_en, vence_en, resuelta_en
              FROM solicitudes_derechos WHERE usuario_id = $1 ORDER BY creada_en`,
-        ),
-        // Ingresos donde la persona figura por su RUT (como visita). Solo sus propios datos.
-        this.ds.query(
-          `SELECT fecha_hora_ingreso, fecha_hora_salida, patente
+      ),
+      // Ingresos donde la persona figura por su RUT (como visita). Solo sus propios datos.
+      this.ds.query(
+        `SELECT fecha_hora_ingreso, fecha_hora_salida, patente
              FROM registros_ingreso
             WHERE UPPER(rut) = UPPER($1)
             ORDER BY fecha_hora_ingreso DESC LIMIT 5000`,
-          [u.rut],
-        ),
-        this.ds.query(
-          `SELECT nombre_visita, patente, fecha_hora FROM autorizacion_qr
+        [u.rut],
+      ),
+      this.ds.query(
+        `SELECT nombre_visita, patente, fecha_hora FROM autorizacion_qr
             WHERE UPPER(REPLACE(rut, '.', '')) = UPPER(REPLACE($1, '.', '')) ORDER BY fecha_hora DESC LIMIT 1000`,
-          [u.rut],
-        ),
-        this.ds.query(
-          `SELECT tipo_visita, patente, estado, creado_en FROM solicitudes_acceso
+        [u.rut],
+      ),
+      this.ds.query(
+        `SELECT tipo_visita, patente, estado, creado_en FROM solicitudes_acceso
             WHERE UPPER(REPLACE(rut, '.', '')) = UPPER(REPLACE($1, '.', '')) ORDER BY creado_en DESC LIMIT 1000`,
-          [u.rut],
-        ),
-        porUsuario(
-          `SELECT titulo, mensaje, creado_en FROM notificaciones
+        [u.rut],
+      ),
+      porUsuario(
+        `SELECT titulo, mensaje, creado_en FROM notificaciones
             WHERE usuario_destino_id = $1 ORDER BY creado_en DESC LIMIT 1000`,
-        ),
-      ]);
+      ),
+    ]);
 
     return {
       generado_en: new Date().toISOString(),
@@ -82,8 +91,7 @@ export class DerechosService {
       solicitudes_de_acceso: accesos,
       notificaciones,
       solicitudes_de_derechos: solicitudes,
-      nota:
-        'No incluye tu contraseña (solo se guarda un hash irreversible) ni datos de otras personas.',
+      nota: 'No incluye tu contraseña (solo se guarda un hash irreversible) ni datos de otras personas.',
     };
   }
 
@@ -106,7 +114,11 @@ export class DerechosService {
             WHERE uc.condominio_id = $1 AND uc.activo AND u.activo AND u.rol = 'administrador'`,
           [sesion.condominio_id, dto.tipo, fila.vence_en, fila.id],
         )
-        .catch((e) => this.logger.error(`No se pudo avisar a los administradores: ${e?.message}`));
+        .catch((e) =>
+          this.logger.error(
+            `No se pudo avisar a los administradores: ${e?.message}`,
+          ),
+        );
     }
     // Queda en el log para que el responsable la vea; el plazo queda en `vence_en`.
     this.logger.warn(

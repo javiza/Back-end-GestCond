@@ -9,7 +9,10 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
+import {
+  IsRutChileno,
+  NormalizarRut,
+} from '../../../common/validators/rut.validator';
 // DTO para crear un nuevo guardia en el sistema del condominio.
 export class CreateGuardiaDto {
   @ApiProperty({
@@ -26,7 +29,9 @@ export class CreateGuardiaDto {
   })
   @IsNotEmpty({ message: 'El RUT es obligatorio.' })
   @NormalizarRut()
-  @IsRutChileno({ message: 'El RUT debe tener un formato válido (ejemplo: 12345678-5).' })
+  @IsRutChileno({
+    message: 'El RUT debe tener un formato válido (ejemplo: 12345678-5).',
+  })
   rut: string;
 
   @ApiPropertyOptional({

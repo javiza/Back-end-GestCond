@@ -1,8 +1,15 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import * as bcrypt from 'bcryptjs';
 import { DataSource, EntityManager } from 'typeorm';
 import type { UsuarioAutenticado } from '../auth/sesion-validator.service';
+import { RolUsuario } from '../usuarios/entities/usuarios.entity';
 import { FlowClient } from '../suscripcion/flow.client';
 import { SuscripcionService } from '../suscripcion/suscripcion.service';
 import { EliminarCuentaDto } from './dto/eliminar-cuenta.dto';
@@ -21,7 +28,11 @@ const CONSERVAR = new Set([
 
 const diasGracia = () => {
   const n = Number(process.env.ELIMINACION_DIAS_GRACIA);
-  return process.env.ELIMINACION_DIAS_GRACIA?.trim() !== '' && Number.isInteger(n) && n >= 0 ? n : 30;
+  return process.env.ELIMINACION_DIAS_GRACIA?.trim() !== '' &&
+    Number.isInteger(n) &&
+    n >= 0
+    ? n
+    : 30;
 };
 
 /**
@@ -45,16 +56,25 @@ export class EliminacionService {
 
   async solicitar(sesion: UsuarioAutenticado, dto: EliminarCuentaDto) {
     const cid = Number(sesion.condominio_id);
-    if (sesion.rol !== 'administrador' || !cid) {
-      throw new ForbiddenException('Solo el administrador del condominio puede eliminar la cuenta.');
+    if (sesion.rol !== RolUsuario.ADMINISTRADOR || !cid) {
+      throw new ForbiddenException(
+        'Solo el administrador del condominio puede eliminar la cuenta.',
+      );
     }
-    const [u] = await this.ds.query(`SELECT password FROM usuarios WHERE id = $1 AND activo`, [sesion.id]);
+    const [u] = await this.ds.query(
+      `SELECT password FROM usuarios WHERE id = $1 AND activo`,
+      [sesion.id],
+    );
     if (!u || !(await bcrypt.compare(dto.password, u.password))) {
       throw new BadRequestException('La contraseña no es correcta.');
     }
-    const [c] = await this.ds.query(`SELECT estado, eliminacion_programada_en FROM condominios WHERE id = $1`, [cid]);
+    const [c] = await this.ds.query(
+      `SELECT estado, eliminacion_programada_en FROM condominios WHERE id = $1`,
+      [cid],
+    );
     if (!c) throw new BadRequestException('Condominio no encontrado.');
-    if (c.eliminacion_programada_en) throw new ConflictException('La eliminación ya fue solicitada.');
+    if (c.eliminacion_programada_en)
+      throw new ConflictException('La eliminación ya fue solicitada.');
 
     const dias = diasGracia();
     const clienteFlow = await this.suscripcion.cancelarPorEliminacion(cid);
@@ -85,10 +105,20 @@ export class EliminacionService {
       // El cobro ya está detenido; esto además borra la tarjeta inscrita en la pasarela.
       await this.flow
         .eliminarCliente(clienteFlow)
-        .catch((e) => this.logger.error(`Condominio #${cid}: no se pudo eliminar el cliente en Flow (${e?.message})`));
+        .catch((e) =>
+          this.logger.error(
+            `Condominio #${cid}: no se pudo eliminar el cliente en Flow (${e?.message})`,
+          ),
+        );
     }
-    this.logger.warn(`Eliminación solicitada: condominio #${cid} por usuario #${sesion.id}; borrado el ${fila?.eliminacion_programada_en}`);
-    return { ok: true, borrado_definitivo_en: fila?.eliminacion_programada_en, dias_de_gracia: dias };
+    this.logger.warn(
+      `Eliminación solicitada: condominio #${cid} por usuario #${sesion.id}; borrado el ${fila?.eliminacion_programada_en}`,
+    );
+    return {
+      ok: true,
+      borrado_definitivo_en: fila?.eliminacion_programada_en,
+      dias_de_gracia: dias,
+    };
   }
 
   @Cron('15 4 * * *', { timeZone: 'America/Santiago' })
@@ -103,9 +133,14 @@ export class EliminacionService {
       for (const { id } of pendientes) {
         try {
           await this.ds.transaction((m) => this.borrar(m, id));
-          this.logger.warn(`Condominio #${id}: datos eliminados definitivamente`);
+          this.logger.warn(
+            `Condominio #${id}: datos eliminados definitivamente`,
+          );
         } catch (e) {
-          this.logger.error(`Condominio #${id}: no se pudo completar el borrado (se reintenta mañana)`, e as Error);
+          this.logger.error(
+            `Condominio #${id}: no se pudo completar el borrado (se reintenta mañana)`,
+            e as Error,
+          );
         }
       }
     } finally {
@@ -152,7 +187,8 @@ export class EliminacionService {
       if (fallidas.length === restantes.length) break; // sin progreso
       restantes = fallidas;
     }
-    if (restantes.length) throw new Error(`No se pudieron vaciar: ${restantes.join(', ')}`);
+    if (restantes.length)
+      throw new Error(`No se pudieron vaciar: ${restantes.join(', ')}`);
 
     // Del cobro solo se conserva lo tributario: se borran los datos de la tarjeta y del cliente.
     await m.query(

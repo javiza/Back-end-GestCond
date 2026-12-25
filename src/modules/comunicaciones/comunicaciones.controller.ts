@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import { traducirPara } from '../../common/terminologia/unidad';
 import {
   BadRequestException,
   Body,
@@ -49,6 +51,7 @@ export class ComunicacionesController {
     private readonly entrante: CorreoEntranteService,
     private readonly mensajes: MensajesService,
     private readonly wa: WhatsAppService,
+    private readonly ds: DataSource,
   ) {}
 
   @Get('config')
@@ -96,8 +99,11 @@ export class ComunicacionesController {
     const r = await this.mail.enviar(servidor, {
       para: dto.destinatario,
       asunto: 'Correo de prueba de REGISTERIA',
-      texto:
+      texto: await traducirPara(
+        this.ds,
+        cid,
         'Si lees este mensaje, el envío de correo de tu condominio funciona.',
+      ),
     });
     if (!r.ok) throw new BadRequestException(`No se pudo enviar: ${r.error}`);
     return {

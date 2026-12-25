@@ -1,4 +1,8 @@
 import {
+  esEmpresa,
+  MENSAJE_SOLO_PERSONAL,
+} from '../../common/tenant/solo-personal';
+import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -50,6 +54,8 @@ export class SesionesService {
         esLoc ? 'Falta id_residente.' : 'Falta id_guardia.',
       );
     const rol = esLoc ? 'locatario' : 'guardia';
+    if (esLoc && (await esEmpresa(this.ds, condo)))
+      throw new ForbiddenException(MENSAJE_SOLO_PERSONAL);
 
     return this.ds.transaction(async (em) => {
       const [p] = await em.query(

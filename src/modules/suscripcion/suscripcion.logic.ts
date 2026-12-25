@@ -12,7 +12,11 @@ export const DIAS_TRIAL = Number(process.env.SUSCRIPCION_DIAS_TRIAL || 14);
 /** Días que se conservan los datos de un condominio tras el corte de acceso por falta de pago. */
 export const DIAS_RETENCION_DATOS = (() => {
   const n = Number(process.env.SUSCRIPCION_DIAS_RETENCION);
-  return process.env.SUSCRIPCION_DIAS_RETENCION?.trim() && Number.isInteger(n) && n > 0 ? n : 14;
+  return process.env.SUSCRIPCION_DIAS_RETENCION?.trim() &&
+    Number.isInteger(n) &&
+    n > 0
+    ? n
+    : 14;
 })();
 /** Cobros fallidos permitidos antes de suspender (1 intento por día). */
 export const MAX_INTENTOS_COBRO = 4;

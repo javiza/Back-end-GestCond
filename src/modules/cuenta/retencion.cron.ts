@@ -42,7 +42,9 @@ export class RetencionCron {
             WHERE fecha_hora_ingreso < now() - make_interval(months => $1)`,
           [ingresos],
         );
-        this.logger.log(`Registros de ingreso purgados (> ${ingresos} meses): ${r?.[1] ?? '?'}`);
+        this.logger.log(
+          `Registros de ingreso purgados (> ${ingresos} meses): ${r?.[1] ?? '?'}`,
+        );
       }
 
       const qr = meses(process.env.RETENCION_SOLICITUDES_QR_MESES, 12);
@@ -55,10 +57,15 @@ export class RetencionCron {
               AND (rut IS NOT NULL OR patente IS NOT NULL OR nombre_visita <> 'Visita eliminada')`,
           [qr],
         );
-        this.logger.log(`Autorizaciones QR anonimizadas (> ${qr} meses): ${r?.[1] ?? '?'}`);
+        this.logger.log(
+          `Autorizaciones QR anonimizadas (> ${qr} meses): ${r?.[1] ?? '?'}`,
+        );
       }
 
-      const inactivos = meses(process.env.RETENCION_USUARIOS_INACTIVOS_MESES, 24);
+      const inactivos = meses(
+        process.env.RETENCION_USUARIOS_INACTIVOS_MESES,
+        24,
+      );
       if (inactivos) {
         const r = await this.ds.query(
           `UPDATE usuarios
@@ -72,7 +79,9 @@ export class RetencionCron {
               AND desactivado_en < now() - make_interval(months => $1)`,
           [inactivos],
         );
-        this.logger.log(`Usuarios anonimizados (> ${inactivos} meses): ${r?.[1] ?? '?'}`);
+        this.logger.log(
+          `Usuarios anonimizados (> ${inactivos} meses): ${r?.[1] ?? '?'}`,
+        );
       }
     } catch (e) {
       this.logger.error('Error en la purga de retención', e as Error);
@@ -86,7 +95,12 @@ export class RetencionCron {
   }
 
   private async purgarAdicionales() {
-    const tareas: { nombre: string; env: string; defecto: number; sql: string }[] = [
+    const tareas: {
+      nombre: string;
+      env: string;
+      defecto: number;
+      sql: string;
+    }[] = [
       {
         nombre: 'Sesiones (IP / navegador)',
         env: 'RETENCION_SESIONES_MESES',
@@ -145,7 +159,9 @@ export class RetencionCron {
       if (!n) continue;
       try {
         const r = await this.ds.query(t.sql, [n]);
-        this.logger.log(`${t.nombre}: tarea de retención (${n} unidades): ${r?.[1] ?? '?'}`);
+        this.logger.log(
+          `${t.nombre}: tarea de retención (${n} unidades): ${r?.[1] ?? '?'}`,
+        );
       } catch (e) {
         this.logger.error(`Error en la purga de «${t.nombre}»`, e as Error);
       }

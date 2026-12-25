@@ -1,13 +1,21 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /** Verificación por correo, estado de transferencia y evidencia de eliminación individual. */
-export class EliminacionCuentaVerificada1766000000002 implements MigrationInterface {
+export class EliminacionCuentaVerificada1766000000002
+  implements MigrationInterface
+{
   name = 'EliminacionCuentaVerificada1766000000002';
 
   async up(qr: QueryRunner): Promise<void> {
-    await qr.query(`ALTER TABLE solicitudes_eliminacion_cuenta ALTER COLUMN nombre DROP NOT NULL`);
-    await qr.query(`ALTER TABLE solicitudes_eliminacion_cuenta ALTER COLUMN email DROP NOT NULL`);
-    await qr.query(`ALTER TABLE solicitudes_eliminacion_cuenta DROP CONSTRAINT IF EXISTS solicitudes_eliminacion_cuenta_estado_check`);
+    await qr.query(
+      `ALTER TABLE solicitudes_eliminacion_cuenta ALTER COLUMN nombre DROP NOT NULL`,
+    );
+    await qr.query(
+      `ALTER TABLE solicitudes_eliminacion_cuenta ALTER COLUMN email DROP NOT NULL`,
+    );
+    await qr.query(
+      `ALTER TABLE solicitudes_eliminacion_cuenta DROP CONSTRAINT IF EXISTS solicitudes_eliminacion_cuenta_estado_check`,
+    );
     await qr.query(`ALTER TABLE solicitudes_eliminacion_cuenta ADD CONSTRAINT solicitudes_eliminacion_cuenta_estado_check
       CHECK (estado IN ('RECIBIDA','EN_VERIFICACION','PENDIENTE_TRANSFERENCIA','EN_PROCESO','RESUELTA','RECHAZADA'))`);
     await qr.query(`ALTER TABLE solicitudes_eliminacion_cuenta
@@ -56,14 +64,18 @@ export class EliminacionCuentaVerificada1766000000002 implements MigrationInterf
   }
 
   async down(qr: QueryRunner): Promise<void> {
-    await qr.query(`DROP INDEX IF EXISTS idx_solicitudes_eliminacion_estado_fecha`);
+    await qr.query(
+      `DROP INDEX IF EXISTS idx_solicitudes_eliminacion_estado_fecha`,
+    );
     await qr.query(`ALTER TABLE solicitudes_eliminacion_cuenta
       DROP COLUMN IF EXISTS codigo_hash,
       DROP COLUMN IF EXISTS codigo_expira_en,
       DROP COLUMN IF EXISTS intentos_codigo,
       DROP COLUMN IF EXISTS verificada_en,
       DROP COLUMN IF EXISTS evidencia`);
-    await qr.query(`ALTER TABLE solicitudes_eliminacion_cuenta DROP CONSTRAINT IF EXISTS solicitudes_eliminacion_cuenta_estado_check`);
+    await qr.query(
+      `ALTER TABLE solicitudes_eliminacion_cuenta DROP CONSTRAINT IF EXISTS solicitudes_eliminacion_cuenta_estado_check`,
+    );
     await qr.query(`ALTER TABLE solicitudes_eliminacion_cuenta ADD CONSTRAINT solicitudes_eliminacion_cuenta_estado_check
       CHECK (estado IN ('RECIBIDA','EN_VERIFICACION','EN_PROCESO','RESUELTA','RECHAZADA'))`);
     await qr.query(`CREATE OR REPLACE FUNCTION sentri_eventos_acceso_inmutables() RETURNS trigger AS $$

@@ -11,7 +11,10 @@ describe('PoliticaService', () => {
 
   it('sin aceptación de la versión vigente figura como no aceptada', async () => {
     const { svc } = mk([]);
-    expect(await svc.estado(user)).toMatchObject({ aceptada: false, version_vigente: POLITICA_DATOS_VERSION });
+    expect(await svc.estado(user)).toMatchObject({
+      aceptada: false,
+      version_vigente: POLITICA_DATOS_VERSION,
+    });
   });
 
   it('con aceptación figura como aceptada', async () => {
@@ -21,7 +24,9 @@ describe('PoliticaService', () => {
 
   it('rechaza aceptar una versión que no es la vigente y no escribe nada', async () => {
     const { svc, query } = mk();
-    await expect(svc.aceptar(user, '1999-01-a')).rejects.toBeInstanceOf(ConflictException);
+    await expect(svc.aceptar(user, '1999-01-a')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
     expect(query).not.toHaveBeenCalled();
   });
 

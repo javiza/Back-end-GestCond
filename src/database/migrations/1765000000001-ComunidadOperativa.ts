@@ -23,8 +23,12 @@ export class ComunidadOperativa1765000000001 implements MigrationInterface {
         actualizado_en TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
         CONSTRAINT chk_comunidad_fechas CHECK (fecha_fin IS NULL OR fecha_inicio IS NULL OR fecha_fin > fecha_inicio)
       )`);
-    await qr.query(`CREATE INDEX IF NOT EXISTS idx_comunidad_tenant_tipo_fecha ON comunidad_items (condominio_id, tipo, creado_en DESC)`);
-    await qr.query(`CREATE INDEX IF NOT EXISTS idx_comunidad_destinatario ON comunidad_items (condominio_id, usuario_destino_id) WHERE usuario_destino_id IS NOT NULL`);
+    await qr.query(
+      `CREATE INDEX IF NOT EXISTS idx_comunidad_tenant_tipo_fecha ON comunidad_items (condominio_id, tipo, creado_en DESC)`,
+    );
+    await qr.query(
+      `CREATE INDEX IF NOT EXISTS idx_comunidad_destinatario ON comunidad_items (condominio_id, usuario_destino_id) WHERE usuario_destino_id IS NOT NULL`,
+    );
     await qr.query(`
       CREATE TABLE IF NOT EXISTS notificaciones (
         id BIGSERIAL PRIMARY KEY,
@@ -38,8 +42,12 @@ export class ComunidadOperativa1765000000001 implements MigrationInterface {
         leida_en TIMESTAMPTZ,
         creado_en TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
       )`);
-    await qr.query(`CREATE INDEX IF NOT EXISTS idx_notificaciones_usuario_pendientes ON notificaciones (condominio_id, usuario_destino_id, creado_en DESC) WHERE leida_en IS NULL`);
-    await qr.query(`CREATE INDEX IF NOT EXISTS idx_notificaciones_usuario_fecha ON notificaciones (condominio_id, usuario_destino_id, creado_en DESC)`);
+    await qr.query(
+      `CREATE INDEX IF NOT EXISTS idx_notificaciones_usuario_pendientes ON notificaciones (condominio_id, usuario_destino_id, creado_en DESC) WHERE leida_en IS NULL`,
+    );
+    await qr.query(
+      `CREATE INDEX IF NOT EXISTS idx_notificaciones_usuario_fecha ON notificaciones (condominio_id, usuario_destino_id, creado_en DESC)`,
+    );
   }
 
   public async down(qr: QueryRunner): Promise<void> {

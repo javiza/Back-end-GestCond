@@ -52,14 +52,42 @@ describe('RUT con dígito verificador', () => {
   });
 
   it('registro de ingreso normal valida igual', () => {
-    const base = { tipo_visita: 'visita', lugar_destino: 'Casa 1', autorizado_por: 'Ana' };
-    expect(erroresDeRut(plainToInstance(CreateRegistroIngresoDto, { ...base, rut: '23.660.069-6' }))).toHaveLength(0);
-    expect(erroresDeRut(plainToInstance(CreateRegistroIngresoDto, { ...base, rut: '23.660.069-0' }))).toHaveLength(1);
+    const base = {
+      tipo_visita: 'visita',
+      lugar_destino: 'Casa 1',
+      autorizado_por: 'Ana',
+    };
+    expect(
+      erroresDeRut(
+        plainToInstance(CreateRegistroIngresoDto, {
+          ...base,
+          rut: '23.660.069-6',
+        }),
+      ),
+    ).toHaveLength(0);
+    expect(
+      erroresDeRut(
+        plainToInstance(CreateRegistroIngresoDto, {
+          ...base,
+          rut: '23.660.069-0',
+        }),
+      ),
+    ).toHaveLength(1);
   });
 
   it('campos donde "" significa "sin RUT" siguen aceptando vacío', () => {
-    expect(erroresDeRut(plainToInstance(ActualizarAcompananteDto, { rut: '' }))).toHaveLength(0);
-    expect(erroresDeRut(plainToInstance(ActualizarAcompananteDto, { rut: '12.345.678-5' }))).toHaveLength(0);
-    expect(erroresDeRut(plainToInstance(ActualizarAcompananteDto, { rut: '12345678-9' }))).toHaveLength(1);
+    expect(
+      erroresDeRut(plainToInstance(ActualizarAcompananteDto, { rut: '' })),
+    ).toHaveLength(0);
+    expect(
+      erroresDeRut(
+        plainToInstance(ActualizarAcompananteDto, { rut: '12.345.678-5' }),
+      ),
+    ).toHaveLength(0);
+    expect(
+      erroresDeRut(
+        plainToInstance(ActualizarAcompananteDto, { rut: '12345678-9' }),
+      ),
+    ).toHaveLength(1);
   });
 });

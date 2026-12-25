@@ -12,7 +12,10 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
+import {
+  IsRutChileno,
+  NormalizarRut,
+} from '../../../common/validators/rut.validator';
 
 const limpiarRut = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.replace(/[.\s]/g, '').toUpperCase() : value;
@@ -39,22 +42,22 @@ export class RegistroCondominioDto {
   @ApiProperty({ example: 'Condominio Los Alerces' })
   @Transform(trim)
   @IsString()
-  @IsNotEmpty({ message: 'El nombre del condominio es obligatorio' })
+  @IsNotEmpty({ message: 'El nombre de la organización es obligatorio' })
   @MaxLength(150)
   nombre: string;
 
-  @ApiProperty({ example: '76123456-7', description: 'RUT del condominio' })
+  @ApiProperty({ example: '76123456-7', description: 'RUT de la organización' })
   @Transform(limpiarRut)
   @NormalizarRut()
-  @IsRutChileno({ message: 'El RUT del condominio no es válido' })
+  @IsRutChileno({ message: 'El RUT de la organización no es válido' })
   rut: string;
 
   @ApiProperty({
     example: 'contacto@condominio.cl',
-    description: 'Correo de contacto del condominio',
+    description: 'Correo de contacto de la organización',
   })
   @Transform(minusculas)
-  @IsEmail({}, { message: 'El correo del condominio no es válido' })
+  @IsEmail({}, { message: 'El correo de la organización no es válido' })
   @MaxLength(100)
   correo: string;
 
@@ -165,7 +168,8 @@ export class RegistroCondominioDto {
   })
   @IsBoolean({ message: 'Debes aceptar el tratamiento de datos personales' })
   @Equals(true, {
-    message: 'Debes aceptar el tratamiento de datos personales para registrarte',
+    message:
+      'Debes aceptar el tratamiento de datos personales para registrarte',
   })
   acepta_tratamiento_datos: boolean;
 }

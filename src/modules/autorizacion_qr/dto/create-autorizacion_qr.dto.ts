@@ -16,7 +16,11 @@ import {
 import { Type } from 'class-transformer';
 import { AcompananteDto } from './acompanante.dto';
 
-import { IsRutChileno, IsRutChilenoOpcional, NormalizarRut } from '../../../common/validators/rut.validator';
+import {
+  IsRutChileno,
+  IsRutChilenoOpcional,
+  NormalizarRut,
+} from '../../../common/validators/rut.validator';
 /** Máximo de personas adicionales por código QR (un bus pequeño, por ejemplo). */
 export const MAX_ACOMPANANTES_QR = 10;
 
@@ -145,6 +149,40 @@ export class CrearAutorizacionDto {
   llegada_hasta?: string;
 }
 
+/** Visita avisada por teléfono, anotada por el guardia (modo empresa). */
+export class CrearVisitaTelefonicaDto {
+  @IsString({ message: 'El nombre de la visita debe ser texto.' })
+  @Length(3, 100, {
+    message: 'El nombre de la visita debe tener entre 3 y 100 caracteres.',
+  })
+  nombre_visita: string;
+
+  @IsString({ message: 'Indica con quién se coordinó la visita.' })
+  @Length(3, 100, { message: 'Indica con quién se coordinó la visita.' })
+  coordinado_con: string;
+
+  @IsString({ message: 'El destino debe ser texto.' })
+  @Length(2, 100, { message: 'Indica el destino de la visita.' })
+  lugar_destino: string;
+
+  @IsISO8601({}, { message: 'La fecha y hora de llegada no es válida.' })
+  llegada_desde: string;
+
+  @IsOptional()
+  @IsIn(TIPOS_VISITA_QR, { message: 'Tipo de visita no válido.' })
+  tipo_visita?: (typeof TIPOS_VISITA_QR)[number];
+
+  @IsOptional()
+  @NormalizarRut()
+  @IsRutChileno({ message: 'RUT inválido. Ejemplo válido: 12345678-5.' })
+  rut?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10, { message: 'La patente admite hasta 10 caracteres.' })
+  patente?: string;
+}
+
 /** Edición de una autorización que aún no se usa. null o '' borra RUT, motivo, patente y vehículo. */
 export class ActualizarAutorizacionDto {
   @ApiProperty({ required: false })
@@ -158,7 +196,9 @@ export class ActualizarAutorizacionDto {
   @ApiProperty({ required: false, nullable: true })
   @IsOptional()
   @NormalizarRut()
-  @IsRutChilenoOpcional({ message: 'RUT inválido. Ejemplo válido: 12345678-5.' })
+  @IsRutChilenoOpcional({
+    message: 'RUT inválido. Ejemplo válido: 12345678-5.',
+  })
   rut?: string | null;
 
   @ApiProperty({ required: false, nullable: true })

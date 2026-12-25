@@ -14,6 +14,8 @@ jest.mock('bcryptjs', () => {
 });
 const compare = bcrypt.compare as unknown as jest.Mock;
 
+process.env.JWT_SECRET = 'k'.repeat(48);
+
 describe('AuthService.login', () => {
   const jwt = new JwtService({ secret: 'x'.repeat(40) });
   const hash = bcrypt.hashSync('Clave-valida-1!', 4);

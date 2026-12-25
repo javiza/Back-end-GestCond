@@ -340,7 +340,8 @@ export class SuscripcionService {
    */
   async cancelarPorEliminacion(condominioId: number): Promise<string | null> {
     const f = await this.fila(condominioId);
-    if (!f || !['TRIAL', 'ACTIVE', 'PAST_DUE', 'SUSPENDED'].includes(f.estado)) return f?.proveedor_cliente_id ?? null;
+    if (!f || !['TRIAL', 'ACTIVE', 'PAST_DUE', 'SUSPENDED'].includes(f.estado))
+      return f?.proveedor_cliente_id ?? null;
     await this.dataSource.transaction(async (em) => {
       await em.query(
         `UPDATE suscripciones
@@ -349,7 +350,12 @@ export class SuscripcionService {
           WHERE id = $1`,
         [f.id],
       );
-      await this.evento(em, f, 'CANCELLED', 'Cuenta eliminada por el administrador');
+      await this.evento(
+        em,
+        f,
+        'CANCELLED',
+        'Cuenta eliminada por el administrador',
+      );
     });
     this.invalidar(condominioId);
     return f.proveedor_cliente_id ?? null;
@@ -676,7 +682,9 @@ export class SuscripcionService {
    * Condominios cuyo último estado es de corte (sin pago) y cuyo plazo de retención ya se cumplió.
    * `PurgaDatosService` vuelve a comprobarlo dentro de su transacción antes de borrar nada.
    */
-  async condominiosParaPurgar(limite = 5): Promise<{ condominio_id: number }[]> {
+  async condominiosParaPurgar(
+    limite = 5,
+  ): Promise<{ condominio_id: number }[]> {
     return this.dataSource.query(
       `SELECT u.condominio_id
          FROM (

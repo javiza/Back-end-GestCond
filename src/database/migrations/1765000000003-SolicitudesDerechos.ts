@@ -28,7 +28,9 @@ export class SolicitudesDerechos1765000000003 implements MigrationInterface {
       `CREATE INDEX IF NOT EXISTS idx_solicitudes_derechos_usuario ON solicitudes_derechos (usuario_id, creada_en DESC)`,
     );
     // Fecha de baja de la cuenta: permite anonimizar tras el plazo de conservación (retencion.cron.ts).
-    await qr.query(`ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS desactivado_en TIMESTAMPTZ`);
+    await qr.query(
+      `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS desactivado_en TIMESTAMPTZ`,
+    );
     await qr.query(`
       CREATE OR REPLACE FUNCTION usuarios_marcar_baja() RETURNS trigger AS $$
       BEGIN
@@ -39,7 +41,9 @@ export class SolicitudesDerechos1765000000003 implements MigrationInterface {
         END IF;
         RETURN NEW;
       END; $$ LANGUAGE plpgsql`);
-    await qr.query(`DROP TRIGGER IF EXISTS trg_usuarios_marcar_baja ON usuarios`);
+    await qr.query(
+      `DROP TRIGGER IF EXISTS trg_usuarios_marcar_baja ON usuarios`,
+    );
     await qr.query(`
       CREATE TRIGGER trg_usuarios_marcar_baja BEFORE UPDATE OF activo ON usuarios
       FOR EACH ROW EXECUTE FUNCTION usuarios_marcar_baja()`);
@@ -49,7 +53,9 @@ export class SolicitudesDerechos1765000000003 implements MigrationInterface {
   }
 
   public async down(qr: QueryRunner): Promise<void> {
-    await qr.query(`DROP TRIGGER IF EXISTS trg_usuarios_marcar_baja ON usuarios`);
+    await qr.query(
+      `DROP TRIGGER IF EXISTS trg_usuarios_marcar_baja ON usuarios`,
+    );
     await qr.query(`DROP FUNCTION IF EXISTS usuarios_marcar_baja()`);
     await qr.query(`ALTER TABLE usuarios DROP COLUMN IF EXISTS desactivado_en`);
     await qr.query(`DROP TABLE IF EXISTS solicitudes_derechos`);

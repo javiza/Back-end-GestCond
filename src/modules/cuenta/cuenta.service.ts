@@ -25,6 +25,8 @@ interface FilaUsuario {
 }
 
 /** Cada persona administra SU cuenta: el id siempre sale del token, nunca de la petición. */
+import { firmarRevocacion } from '../auth/revocacion';
+
 @Injectable()
 export class CuentaService {
   constructor(
@@ -263,6 +265,10 @@ export class CuentaService {
       },
       { expiresIn: restante },
     );
-    return { access_token, user: { nombre: u.nombre, email: u.email } };
+    return {
+      access_token,
+      token_revocacion: firmarRevocacion(this.jwt, u.id, version),
+      user: { nombre: u.nombre, email: u.email },
+    };
   }
 }

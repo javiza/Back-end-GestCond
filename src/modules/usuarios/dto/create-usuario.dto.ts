@@ -10,7 +10,10 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
+import {
+  IsRutChileno,
+  NormalizarRut,
+} from '../../../common/validators/rut.validator';
 import { RolUsuario, ROLES_ASIGNABLES } from '../entities/usuarios.entity';
 export class CreateUsuarioDto {
   @ApiProperty({

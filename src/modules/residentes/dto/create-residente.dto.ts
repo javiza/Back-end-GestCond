@@ -8,7 +8,10 @@ import {
   IsInt,
   Length,
 } from 'class-validator';
-import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
+import {
+  IsRutChileno,
+  NormalizarRut,
+} from '../../../common/validators/rut.validator';
 //DTO para crear un residente.
 export class CreateResidenteDto {
   @ApiProperty({

@@ -16,7 +16,7 @@ import {
 import { RegistrosIngresosService } from './registros-ingreso.service';
 import { CreateRegistroIngresoDto } from './dto/create-registro_ingreso.dto';
 import { UpdateRegistroIngresoDto } from './dto/update-registro-ingreso.dto';
-import { AcompananteDto } from '../autorizacion_qr/dto/acompanante.dto';
+import { AgregarAcompananteDto } from './dto/agregar-acompanante.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -122,18 +122,20 @@ export class RegistrosIngresosController {
       'Queda ligado al registro principal y a la patente del vehículo. Solo mientras el vehículo no registre salida.',
   })
   @ApiParam({ name: 'id', example: 1 })
-  @ApiBody({ type: AcompananteDto })
+  @ApiBody({ type: AgregarAcompananteDto })
   async agregarAcompanante(
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: AcompananteDto,
+    @Body() dto: AgregarAcompananteDto,
     @Request() req,
     @CondominioId() cid: number,
   ) {
+    const { clave_envio, ...persona } = dto;
     const [registro] = await this.service.agregarAcompanantes(
       id,
-      [dto],
+      [persona],
       req.user?.id_guardia ?? null,
       cid,
+      clave_envio,
     );
     return registro;
   }
@@ -151,8 +153,11 @@ export class RegistrosIngresosController {
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateRegistroIngresoDto,
+    @Request() req,
     @CondominioId() cid: number,
   ) {
+    // Sin turno en curso no se corrige ningún registro.
+    await this.service.exigirTurnoActivo(req.user?.id_guardia, cid);
     return await this.service.update(id, dto, cid);
   }
 
@@ -181,7 +186,8 @@ export class RegistrosIngresosController {
 
   // DELETE - Eliminar registro (solo si aplica)
   @Delete(':id')
-  @Roles(RolUsuario.GUARDIA)
+  // El historial de accesos no lo borra quien lo registra.
+  @Roles(RolUsuario.ADMINISTRADOR)
   @ApiOperation({
     summary: 'Eliminar un registro de ingreso',
     description:

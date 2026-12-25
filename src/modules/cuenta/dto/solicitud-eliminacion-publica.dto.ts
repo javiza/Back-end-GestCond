@@ -1,8 +1,20 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsIn, IsOptional, IsString, MaxLength, MinLength, IsInt, Matches, Min } from 'class-validator';
+import {
+  IsEmail,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+  IsInt,
+  Matches,
+  Min,
+} from 'class-validator';
 
-const trim = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
-const lower = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim().toLowerCase() : value;
+const trim = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
+const lower = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 /** Solicitud externa para iniciar la eliminación de una cuenta individual. No permite dar de baja condominios. */
 export class SolicitudEliminacionPublicaDto {

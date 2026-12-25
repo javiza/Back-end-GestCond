@@ -148,7 +148,7 @@ export class RegistroCondominioService {
 
       this.logger.log(`Condominio registrado: #${cond.id} (${cond.slug})`);
       return {
-        message: 'Condominio registrado correctamente',
+        message: 'Organización registrada correctamente',
         access_token,
         user: {
           id: user.id,
@@ -204,7 +204,7 @@ export class RegistroCondominioService {
     ]);
     if (rutCond.length)
       throw new ConflictException(
-        'Ya existe un condominio registrado con ese RUT.',
+        'Ya existe una organización registrada con ese RUT.',
       );
   }
 

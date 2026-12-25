@@ -10,6 +10,10 @@ trap '$P -d postgres -c "DROP DATABASE IF EXISTS $DB" >/dev/null' EXIT
 $P -d postgres -c "CREATE DATABASE $DB"
 node db-tests/sync_legacy.js "$DB"
 $P -d "$DB" -f db-tests/legacy_extras.sql
+# Las tablas que crean las migraciones no existían en la versión antigua: se quitan para que las creen ellas
+for t in $(grep -ohiE 'CREATE TABLE (IF NOT EXISTS )?[a-z_."]+' src/database/migrations/*.ts | awk '{print $NF}' | sort -u); do
+  $P -d "$DB" -c "SET client_min_messages=warning; DROP TABLE IF EXISTS $t CASCADE"
+done
 $P -d "$DB" -f db-tests/legacy_seed.sql
 export DB_HOST="$PGHOST" DB_PORT="$PGPORT" DB_USERNAME="$PGUSER" DB_PASSWORD="${PGPASSWORD:-}" DB_DATABASE="$DB" DB_SSL=false
 echo ">> subir"; npm run -s migration:run | grep -E "executed successfully|rror"

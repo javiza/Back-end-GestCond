@@ -11,9 +11,14 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
-import { borrarCookieSesion, entregarSesion, tokenDePeticion } from './sesion-cookie';
+import {
+  borrarCookieSesion,
+  entregarSesion,
+  tokenDePeticion,
+} from './sesion-cookie';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import { RevocarDto } from './dto/revocar.dto';
 import { CambiarCondominioDto } from './dto/cambiar-condominio.dto';
 import { RegistroCondominioDto } from './dto/registro-condominio.dto';
 import { RegistroCondominioService } from './registro-condominio.service';
@@ -102,6 +107,16 @@ export class AuthController {
     await this.authService.revocarSesion(tokenDePeticion(req));
     borrarCookieSesion(res);
     return { message: 'Sesión cerrada y revocada' };
+  }
+
+  // Completa un cierre de sesión hecho sin señal. No toca la cookie: puede haber otra sesión abierta.
+  @Post('revocar')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Revocar una sesión cerrada sin conexión' })
+  async revocar(@Body() dto: RevocarDto) {
+    await this.authService.revocarPendiente(dto.token);
+    return { message: 'ok' };
   }
 
   // Registro de un nuevo condominio (público)

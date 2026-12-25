@@ -1,6 +1,16 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import { GestionarSolicitudDto, OrigenSolicitud, RegistrarSolicitudTitularDto } from './dto/derechos-admin.dto';
+import {
+  GestionarSolicitudDto,
+  OrigenSolicitud,
+  RegistrarSolicitudTitularDto,
+} from './dto/derechos-admin.dto';
 
 const RUT_NORM = (col: string) => `UPPER(REPLACE(${col}, '.', ''))`;
 
@@ -17,8 +27,9 @@ export class DerechosAdminService {
   constructor(private readonly ds: DataSource) {}
 
   listar(cid: number, estado?: string) {
-    return this.ds.query(
-      `SELECT * FROM (
+    return this.ds
+      .query(
+        `SELECT * FROM (
          SELECT 'usuario' AS origen, s.id, s.tipo, s.estado, u.nombre AS titular_nombre, u.rut AS titular_rut,
                 s.detalle, s.respuesta, s.creada_en, s.vence_en, s.resuelta_en, s.prorrogada_en
            FROM solicitudes_derechos s JOIN usuarios u ON u.id = s.usuario_id
@@ -33,34 +44,60 @@ export class DerechosAdminService {
        WHERE ($2::text IS NULL OR x.estado = $2)
        ORDER BY (x.estado IN ('pendiente','en_proceso')) DESC, x.vence_en ASC
        LIMIT 300`,
-      [cid, estado ?? null],
-    ).then((filas: any[]) =>
-      filas.map((f) => ({
-        ...f,
-        vencida: ['pendiente', 'en_proceso'].includes(f.estado) && new Date(f.vence_en) < new Date(),
-      })),
-    );
+        [cid, estado ?? null],
+      )
+      .then((filas: any[]) =>
+        filas.map((f) => ({
+          ...f,
+          vencida:
+            ['pendiente', 'en_proceso'].includes(f.estado) &&
+            new Date(f.vence_en) < new Date(),
+        })),
+      );
   }
 
-  async registrarTitular(cid: number, adminId: number, dto: RegistrarSolicitudTitularDto) {
+  async registrarTitular(
+    cid: number,
+    adminId: number,
+    dto: RegistrarSolicitudTitularDto,
+  ) {
     const [fila] = await this.ds.query(
       `INSERT INTO solicitudes_titular
          (condominio_id, tipo, titular_rut, titular_nombre, titular_email, detalle, fecha_limite, atendida_por)
        VALUES ($1, upper($2), $3, $4, $5, $6, now() + interval '30 days', $7)
        RETURNING id, tipo, estado, fecha_recepcion, fecha_limite`,
-      [cid, dto.tipo, dto.titular_rut, dto.titular_nombre ?? null, dto.titular_email ?? null, dto.detalle ?? null, adminId],
+      [
+        cid,
+        dto.tipo,
+        dto.titular_rut,
+        dto.titular_nombre ?? null,
+        dto.titular_email ?? null,
+        dto.detalle ?? null,
+        adminId,
+      ],
     );
     return fila;
   }
 
-  async gestionar(origen: OrigenSolicitud, id: number, cid: number, adminId: number, dto: GestionarSolicitudDto) {
-    if (!dto.estado && !dto.prorrogar) throw new BadRequestException('Indica un estado o la prórroga.');
+  async gestionar(
+    origen: OrigenSolicitud,
+    id: number,
+    cid: number,
+    adminId: number,
+    dto: GestionarSolicitudDto,
+  ) {
+    if (!dto.estado && !dto.prorrogar)
+      throw new BadRequestException('Indica un estado o la prórroga.');
     if ((dto.estado === 'rechazada' || dto.prorrogar) && !dto.respuesta) {
-      throw new BadRequestException('Rechazar o prorrogar exige explicar el motivo en la respuesta.');
+      throw new BadRequestException(
+        'Rechazar o prorrogar exige explicar el motivo en la respuesta.',
+      );
     }
     const s = await this.obtener(origen, id, cid);
-    if (['resuelta', 'rechazada'].includes(s.estado)) throw new ConflictException('La solicitud ya fue cerrada.');
-    if (dto.prorrogar && s.prorrogada_en) throw new ConflictException('El plazo ya fue prorrogado una vez.');
+    if (['resuelta', 'rechazada'].includes(s.estado))
+      throw new ConflictException('La solicitud ya fue cerrada.');
+    if (dto.prorrogar && s.prorrogada_en)
+      throw new ConflictException('El plazo ya fue prorrogado una vez.');
 
     const cierra = dto.estado === 'resuelta' || dto.estado === 'rechazada';
     if (origen === 'usuario') {
@@ -71,7 +108,15 @@ export class DerechosAdminService {
                 vence_en = CASE WHEN $7 THEN vence_en + interval '30 days' ELSE vence_en END,
                 prorrogada_en = CASE WHEN $7 THEN now() ELSE prorrogada_en END
           WHERE id = $1 AND condominio_id = $2`,
-        [id, cid, dto.estado ?? null, dto.respuesta ?? null, adminId, cierra, !!dto.prorrogar],
+        [
+          id,
+          cid,
+          dto.estado ?? null,
+          dto.respuesta ?? null,
+          adminId,
+          cierra,
+          !!dto.prorrogar,
+        ],
       );
     } else {
       await this.ds.query(
@@ -81,7 +126,15 @@ export class DerechosAdminService {
                 fecha_limite = CASE WHEN $7 THEN fecha_limite + interval '30 days' ELSE fecha_limite END,
                 prorrogada_en = CASE WHEN $7 THEN now() ELSE prorrogada_en END
           WHERE id = $1 AND condominio_id = $2`,
-        [id, cid, dto.estado ?? null, dto.respuesta ?? null, adminId, cierra, !!dto.prorrogar],
+        [
+          id,
+          cid,
+          dto.estado ?? null,
+          dto.respuesta ?? null,
+          adminId,
+          cierra,
+          !!dto.prorrogar,
+        ],
       );
     }
     return { ok: true };
@@ -92,17 +145,25 @@ export class DerechosAdminService {
    * La administración decide antes si procede (la ley admite excepciones, p. ej. obligación legal
    * de conservar o defensa en reclamaciones): si no procede, debe rechazarla con fundamento.
    */
-  async ejecutarSupresion(origen: OrigenSolicitud, id: number, cid: number, adminId: number) {
+  async ejecutarSupresion(
+    origen: OrigenSolicitud,
+    id: number,
+    cid: number,
+    adminId: number,
+  ) {
     const s = await this.obtener(origen, id, cid);
-    if (String(s.tipo).toLowerCase() !== 'supresion') throw new BadRequestException('La solicitud no es de supresión.');
-    if (['resuelta', 'rechazada'].includes(s.estado)) throw new ConflictException('La solicitud ya fue cerrada.');
+    if (String(s.tipo).toLowerCase() !== 'supresion')
+      throw new BadRequestException('La solicitud no es de supresión.');
+    if (['resuelta', 'rechazada'].includes(s.estado))
+      throw new ConflictException('La solicitud ya fue cerrada.');
 
     const resumen = await this.ds.transaction(async (m) => {
       const r: Record<string, number | string> = {};
       const rut: string = s.titular_rut;
       const norm = rut.replace(/\./g, '').toUpperCase();
 
-      if (origen === 'usuario') await this.anonimizarCuenta(m, s.usuario_id, cid, r);
+      if (origen === 'usuario')
+        await this.anonimizarCuenta(m, s.usuario_id, cid, r);
 
       const cuenta = async (clave: string, sql: string, params: unknown[]) => {
         const res = await m.query(sql, params);
@@ -129,15 +190,32 @@ export class DerechosAdminService {
       return r;
     });
 
-    const respuesta = 'Supresión ejecutada: se anonimizaron tus datos identificables en este condominio.';
-    await this.gestionar(origen, id, cid, adminId, { estado: 'resuelta', respuesta });
-    this.logger.warn(`Supresión ejecutada (${origen} #${id}, condominio #${cid}) por usuario #${adminId}`);
+    const respuesta =
+      'Supresión ejecutada: se anonimizaron tus datos identificables en este condominio.';
+    await this.gestionar(origen, id, cid, adminId, {
+      estado: 'resuelta',
+      respuesta,
+    });
+    this.logger.warn(
+      `Supresión ejecutada (${origen} #${id}, condominio #${cid}) por usuario #${adminId}`,
+    );
     return { ok: true, anonimizado: resumen };
   }
 
-  private async anonimizarCuenta(m: EntityManager, usuarioId: number, cid: number, r: Record<string, number | string>) {
-    const [u] = await m.query(`SELECT id, rol::text AS rol FROM usuarios WHERE id = $1`, [usuarioId]);
-    if (!u || u.rol === 'super_admin') throw new BadRequestException('La cuenta no se puede anonimizar desde aquí.');
+  private async anonimizarCuenta(
+    m: EntityManager,
+    usuarioId: number,
+    cid: number,
+    r: Record<string, number | string>,
+  ) {
+    const [u] = await m.query(
+      `SELECT id, rol::text AS rol FROM usuarios WHERE id = $1`,
+      [usuarioId],
+    );
+    if (!u || u.rol === 'super_admin')
+      throw new BadRequestException(
+        'La cuenta no se puede anonimizar desde aquí.',
+      );
 
     if (u.rol === 'administrador') {
       const [{ n }] = await m.query(
@@ -146,7 +224,9 @@ export class DerechosAdminService {
         [cid, usuarioId],
       );
       if (n === 0) {
-        throw new ConflictException('Es el único administrador activo del condominio: designa otro antes de suprimir su cuenta.');
+        throw new ConflictException(
+          'Es el único administrador activo del condominio: designa otro antes de suprimir su cuenta.',
+        );
       }
     }
 
@@ -160,7 +240,10 @@ export class DerechosAdminService {
       );
       r[`ficha_${t}`] = res?.[1] ?? 0;
     }
-    await m.query(`UPDATE usuario_condominio SET activo = FALSE WHERE usuario_id = $1 AND condominio_id = $2`, [usuarioId, cid]);
+    await m.query(
+      `UPDATE usuario_condominio SET activo = FALSE WHERE usuario_id = $1 AND condominio_id = $2`,
+      [usuarioId, cid],
+    );
 
     const [{ otros }] = await m.query(
       `SELECT count(*)::int AS otros FROM usuario_condominio WHERE usuario_id = $1 AND activo AND condominio_id <> $2`,
@@ -168,7 +251,8 @@ export class DerechosAdminService {
     );
     if (otros > 0) {
       // La cuenta sirve a otros condominios (otros responsables): solo se la retira de este.
-      r.cuenta = 'se retiró de este condominio; se conserva porque pertenece a otros';
+      r.cuenta =
+        'se retiró de este condominio; se conserva porque pertenece a otros';
       return;
     }
     await m.query(
@@ -177,7 +261,10 @@ export class DerechosAdminService {
         WHERE id = $1`,
       [usuarioId],
     );
-    await m.query(`UPDATE sesiones SET revocada_en = now() WHERE usuario_id = $1 AND revocada_en IS NULL`, [usuarioId]);
+    await m.query(
+      `UPDATE sesiones SET revocada_en = now() WHERE usuario_id = $1 AND revocada_en IS NULL`,
+      [usuarioId],
+    );
     r.cuenta = 'anonimizada';
   }
 

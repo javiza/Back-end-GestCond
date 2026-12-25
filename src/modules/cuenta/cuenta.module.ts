@@ -16,8 +16,26 @@ import { RecuperacionService } from './recuperacion.service';
 
 /** Datos y contraseña de la propia cuenta, y recuperación de contraseña por correo. */
 @Module({
-  imports: [AuthModule, UsuariosModule, ComunicacionesModule, SuscripcionModule],
-  controllers: [RecuperacionController, CuentaController, DerechosAdminController],
-  providers: [CuentaService, PoliticaService, TutorialService, RecuperacionService, DerechosService, DerechosAdminService, EliminacionService, RetencionCron],
+  imports: [
+    AuthModule,
+    UsuariosModule,
+    ComunicacionesModule,
+    SuscripcionModule,
+  ],
+  controllers: [
+    RecuperacionController,
+    CuentaController,
+    DerechosAdminController,
+  ],
+  providers: [
+    CuentaService,
+    PoliticaService,
+    TutorialService,
+    RecuperacionService,
+    DerechosService,
+    DerechosAdminService,
+    EliminacionService,
+    RetencionCron,
+  ],
 })
 export class CuentaModule {}

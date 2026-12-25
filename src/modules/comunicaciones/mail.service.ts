@@ -87,7 +87,10 @@ export class MailService {
     const apiKey = process.env.RESEND_API_KEY?.trim();
     const from = process.env.RESEND_FROM?.trim();
     if (!apiKey || !from) {
-      return { ok: false, error: 'Resend no está configurado (RESEND_API_KEY / RESEND_FROM).' };
+      return {
+        ok: false,
+        error: 'Resend no está configurado (RESEND_API_KEY / RESEND_FROM).',
+      };
     }
 
     try {
@@ -102,7 +105,14 @@ export class MailService {
           to: [c.para],
           subject: c.asunto,
           text: c.texto,
-          ...(c.enRespuestaA ? { headers: { 'In-Reply-To': c.enRespuestaA, References: c.enRespuestaA } } : {}),
+          ...(c.enRespuestaA
+            ? {
+                headers: {
+                  'In-Reply-To': c.enRespuestaA,
+                  References: c.enRespuestaA,
+                },
+              }
+            : {}),
           ...(process.env.RESEND_REPLY_TO?.trim()
             ? { reply_to: process.env.RESEND_REPLY_TO.trim() }
             : {}),
@@ -111,13 +121,19 @@ export class MailService {
       });
       const cuerpo = await respuesta.json().catch(() => ({}));
       if (!respuesta.ok) {
-        const detalle = typeof cuerpo?.message === 'string' ? cuerpo.message : `HTTP ${respuesta.status}`;
+        const detalle =
+          typeof cuerpo?.message === 'string'
+            ? cuerpo.message
+            : `HTTP ${respuesta.status}`;
         this.logger.warn(`Resend rechazó el correo: ${detalle.slice(0, 300)}`);
         return { ok: false, error: `Resend: ${detalle.slice(0, 300)}` };
       }
       return { ok: true, messageId: cuerpo?.id };
     } catch (e: any) {
-      const error = String(e?.message ?? 'Error de conexión con Resend').slice(0, 300);
+      const error = String(e?.message ?? 'Error de conexión con Resend').slice(
+        0,
+        300,
+      );
       this.logger.warn(`No se pudo enviar correo mediante Resend: ${error}`);
       return { ok: false, error };
     }
@@ -225,5 +241,4 @@ export class MailService {
     }
     return this.enviarResend(c);
   }
-
 }

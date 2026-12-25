@@ -19,14 +19,20 @@ const log = new Logger('Postgres');
 
 /** Errores de una conexión del pool: se registran en vez de tumbar el proceso. */
 export const poolErrorHandler = (err: unknown): void => {
-  log.warn(`Conexión con la base de datos interrumpida (se reabrirá sola): ${(err as Error)?.message ?? err}`);
+  log.warn(
+    `Conexión con la base de datos interrumpida (se reabrirá sola): ${(err as Error)?.message ?? err}`,
+  );
 };
 
 /** ¿Es una caída de conexión con la base de datos (y no un error de la aplicación)? */
 export function esCaidaDeConexion(err: unknown): boolean {
   const e = err as { message?: string; code?: string } | undefined;
   return (
-    /Connection terminated|terminating connection|ECONNRESET|ETIMEDOUT|EPIPE/i.test(e?.message ?? '') ||
-    ['ECONNRESET', 'ETIMEDOUT', 'EPIPE', '57P01', '57P02', '57P03'].includes(e?.code ?? '')
+    /Connection terminated|terminating connection|ECONNRESET|ETIMEDOUT|EPIPE/i.test(
+      e?.message ?? '',
+    ) ||
+    ['ECONNRESET', 'ETIMEDOUT', 'EPIPE', '57P01', '57P02', '57P03'].includes(
+      e?.code ?? '',
+    )
   );
 }

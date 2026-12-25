@@ -1,12 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  Length,
-  } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, Length } from 'class-validator';
 
-import { IsRutChileno, IsRutChilenoOpcional, NormalizarRut } from '../../../common/validators/rut.validator';
+import {
+  IsRutChileno,
+  IsRutChilenoOpcional,
+  NormalizarRut,
+} from '../../../common/validators/rut.validator';
 /** Persona que llega junto a la visita principal (mismo vehículo, mismo código QR). */
 export class AcompananteDto {
   @ApiProperty({ example: 'María Gómez', description: 'Nombre de la persona.' })
@@ -20,7 +19,9 @@ export class AcompananteDto {
   @ApiPropertyOptional({ example: '12345678-5' })
   @IsOptional()
   @NormalizarRut()
-  @IsRutChileno({ message: 'RUT del acompañante inválido. Ejemplo válido: 12345678-5.' })
+  @IsRutChileno({
+    message: 'RUT del acompañante inválido. Ejemplo válido: 12345678-5.',
+  })
   rut?: string;
 }
 
@@ -37,6 +38,8 @@ export class ActualizarAcompananteDto {
   @ApiPropertyOptional({ example: '12345678-5', nullable: true })
   @IsOptional()
   @NormalizarRut()
-  @IsRutChilenoOpcional({ message: 'RUT del acompañante inválido. Ejemplo válido: 12345678-5.' })
+  @IsRutChilenoOpcional({
+    message: 'RUT del acompañante inválido. Ejemplo válido: 12345678-5.',
+  })
   rut?: string | null;
 }

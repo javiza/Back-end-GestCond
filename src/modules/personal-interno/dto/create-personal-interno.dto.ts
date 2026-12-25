@@ -8,7 +8,10 @@ import {
   MaxLength,
 } from 'class-validator';
 
-import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
+import {
+  IsRutChileno,
+  NormalizarRut,
+} from '../../../common/validators/rut.validator';
 export class CreatePersonalInternoDto {
   @ApiProperty({
     example: 'Juan Sepúlveda',

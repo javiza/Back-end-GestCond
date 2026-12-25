@@ -13,10 +13,17 @@ export type EstadoTutorialVisto = 'completado' | 'omitido';
 export class TutorialService {
   constructor(private readonly ds: DataSource) {}
 
-  async estado(u: UsuarioAutenticado) {
+  /** Cada recorrido se recuerda por separado; el principal conserva la clave de siempre. */
+  private clave(recorrido?: string): string {
+    return recorrido === 'ronda'
+      ? `${TUTORIAL_VERSION}:ronda`
+      : TUTORIAL_VERSION;
+  }
+
+  async estado(u: UsuarioAutenticado, recorrido?: string) {
     const [fila] = await this.ds.query(
       `SELECT estado, visto_en FROM tutoriales_vistos WHERE usuario_id = $1 AND version = $2`,
-      [u.id, TUTORIAL_VERSION],
+      [u.id, this.clave(recorrido)],
     );
     return {
       version_vigente: TUTORIAL_VERSION,
@@ -27,13 +34,17 @@ export class TutorialService {
   }
 
   /** Marca la versión vigente como vista. Repetirlo no falla ni duplica. */
-  async marcarVisto(u: UsuarioAutenticado, estado: EstadoTutorialVisto) {
+  async marcarVisto(
+    u: UsuarioAutenticado,
+    estado: EstadoTutorialVisto,
+    recorrido?: string,
+  ) {
     await this.ds.query(
       `INSERT INTO tutoriales_vistos (usuario_id, version, estado)
        VALUES ($1, $2, $3)
        ON CONFLICT (usuario_id, version) DO UPDATE SET estado = EXCLUDED.estado, visto_en = CURRENT_TIMESTAMP`,
-      [u.id, TUTORIAL_VERSION, estado],
+      [u.id, this.clave(recorrido), estado],
     );
-    return this.estado(u);
+    return this.estado(u, recorrido);
   }
 }

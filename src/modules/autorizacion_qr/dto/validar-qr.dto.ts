@@ -5,8 +5,12 @@ import {
   IsOptional,
   IsString,
   IsInt,
-  } from 'class-validator';
-import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
+  IsUUID,
+} from 'class-validator';
+import {
+  IsRutChileno,
+  NormalizarRut,
+} from '../../../common/validators/rut.validator';
 //DTO para validar un código QR escaneado por el guardia.
 export class ValidarQRDto {
   @ApiProperty({
@@ -74,6 +78,17 @@ export class ValidarQRDto {
   @IsOptional()
   @IsInt({ message: 'El id_guardia debe ser un número entero.' })
   id_guardia?: number;
+
+  /** UUID de este intento de ingreso: repetirlo no lo registra dos veces. */
+  @IsOptional()
+  @IsUUID()
+  clave_envio?: string;
+}
+
+export class LlegadaDto {
+  @IsOptional()
+  @IsUUID()
+  clave_envio?: string;
 }
 
 /** Consulta de un QR sin usarlo (paso previo a confirmar el ingreso). */

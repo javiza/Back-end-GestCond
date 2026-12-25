@@ -1,6 +1,6 @@
 import { DataSource } from 'typeorm';
 
-export type TipoUnidad = 'casas' | 'habitaciones' | 'departamentos';
+export type TipoUnidad = 'casas' | 'departamentos' | 'empresa';
 
 interface Vocabulario {
   singular: string;
@@ -10,13 +10,138 @@ interface Vocabulario {
 
 const VOCABULARIO: Record<TipoUnidad, Vocabulario> = {
   casas: { singular: 'casa', plural: 'casas', genero: 'f' },
-  habitaciones: { singular: 'habitación', plural: 'habitaciones', genero: 'f' },
   departamentos: {
     singular: 'departamento',
     plural: 'departamentos',
     genero: 'm',
   },
+  empresa: { singular: 'destino', plural: 'destinos', genero: 'm' },
 };
+
+/** Solo para empresas: el resto del vocabulario de condominio. */
+const RE_ORGANIZACION =
+  /(^|[^\p{L}\d_/-])((?:(de|a)\s+)?(el|los|un|unos|este|estos|ese|esos|otro|otros|ningún)\s+|(del|al)\s+)?(condominios?|conjuntos?\s+habitacional(?:es)?)(?![\p{L}\d_/-])(\s+(?:nuev|registrad|cread|seleccionad|asignad|elegid|mism|eliminad|actualizad|preparad|pausad)(?:os?))?/giu;
+const RE_RESIDENTE =
+  /(^|[^\p{L}\d_/-])(residentes?|locatarios?)(?![\p{L}\d_/-])/giu;
+const RE_ENCARGADO =
+  /(^|[^\p{L}\d_/-])(dueños?|propietarios?)(?![\p{L}\d_/-])/giu;
+const RE_FAMILIAR = /(^|[^\p{L}\d_/-])(familiar(?:es)?)(?![\p{L}\d_/-])/giu;
+const RE_PARENTESCO = /(^|[^\p{L}\d_/.-])(parentesco)(?![\p{L}\d_/-])/giu;
+const DET_FEMENINO: Record<string, string> = {
+  el: 'la',
+  los: 'las',
+  un: 'una',
+  unos: 'unas',
+  este: 'esta',
+  estos: 'estas',
+  ese: 'esa',
+  esos: 'esas',
+  otro: 'otra',
+  otros: 'otras',
+  ningún: 'ninguna',
+};
+
+/** Solo para empresas: "delivery" → "encomienda" (femenino) y "conjunto" → "recinto". */
+const RE_DELIVERY =
+  /(^|[^\p{L}\d_/.-])((?:(de|a)\s+)?(el|los|un|unos|este|estos|ese|esos)\s+|(del|al)\s+)?(delivery|deliveries)(?![\p{L}\d_/-])/giu;
+const RE_CONJUNTO =
+  /(^|[^\p{L}\d_/.-])(?<!\ben\s)(conjuntos?)(?![\p{L}\d_/-])(?!\s+habitacional)/giu;
+
+function traducirDelivery(
+  _m: string,
+  previo: string,
+  articuloCompleto: string | undefined,
+  prep: string | undefined,
+  articulo: string | undefined,
+  contraccion: string | undefined,
+  sustantivo: string,
+): string {
+  let salida = previo;
+  if (articuloCompleto) {
+    const det = contraccion
+      ? contraccion.toLowerCase() === 'del'
+        ? 'de la'
+        : 'a la'
+      : `${prep ? prep.toLowerCase() + ' ' : ''}${DET_FEMENINO[articulo!.toLowerCase()]}`;
+    salida += igualarMayusculas(articuloCompleto.trim(), det) + ' ';
+  }
+  return (
+    salida +
+    igualarMayusculas(
+      sustantivo,
+      /ies$/i.test(sustantivo) ? 'encomiendas' : 'encomienda',
+    )
+  );
+}
+
+function traducirOrganizacion(texto: string): string {
+  return texto
+    .replace(RE_DELIVERY, traducirDelivery)
+    .replace(
+      RE_CONJUNTO,
+      (_m: string, previo: string, p: string) =>
+        previo + igualarMayusculas(p, /s$/i.test(p) ? 'recintos' : 'recinto'),
+    )
+    .replace(
+      RE_ORGANIZACION,
+      (
+        _m: string,
+        previo: string,
+        articuloCompleto: string | undefined,
+        prep: string | undefined,
+        articulo: string | undefined,
+        contraccion: string | undefined,
+        sustantivo: string,
+        adjetivo: string | undefined,
+      ) => {
+        const plural = /s$/i.test(sustantivo.split(/\s+/)[0]);
+        let salida = previo;
+        if (articuloCompleto) {
+          const det = contraccion
+            ? contraccion.toLowerCase() === 'del'
+              ? 'de la'
+              : 'a la'
+            : `${prep ? prep.toLowerCase() + ' ' : ''}${DET_FEMENINO[(articulo as string).toLowerCase()]}`;
+          salida += igualarMayusculas(articuloCompleto.trim(), det) + ' ';
+        }
+        salida += igualarMayusculas(
+          sustantivo,
+          plural ? 'empresas' : 'empresa',
+        );
+        if (adjetivo) salida += adjetivo.replace(/o(s?)$/i, 'a$1');
+        return salida;
+      },
+    )
+    .replace(
+      RE_RESIDENTE,
+      (_m: string, previo: string, palabra: string) =>
+        previo +
+        igualarMayusculas(
+          palabra,
+          /s$/i.test(palabra) ? 'colaboradores' : 'colaborador',
+        ),
+    )
+    .replace(
+      RE_FAMILIAR,
+      (_m: string, previo: string, p: string) =>
+        previo +
+        igualarMayusculas(p, /es$/i.test(p) ? 'integrantes' : 'integrante'),
+    )
+    .replace(
+      RE_PARENTESCO,
+      (_m: string, previo: string, p: string) =>
+        previo + igualarMayusculas(p, 'cargo'),
+    )
+    .replace(
+      RE_ENCARGADO,
+      (_m: string, previo: string, palabra: string) =>
+        previo +
+        igualarMayusculas(
+          palabra,
+          /s$/i.test(palabra) ? 'encargados' : 'encargado',
+        ),
+    );
+}
 
 const DET_MASCULINO: Record<string, string> = {
   la: 'el',
@@ -54,7 +179,7 @@ export function traducirUnidad(
   const v = VOCABULARIO[tipo];
   if (!v) return texto;
 
-  return texto.replace(
+  const traducido = texto.replace(
     RE_UNIDAD,
     (
       _m: string,
@@ -98,6 +223,16 @@ export function traducirUnidad(
       return salida;
     },
   );
+  return tipo === 'empresa' ? traducirOrganizacion(traducido) : traducido;
+}
+
+/** Traduce un texto fijo (nunca datos escritos por personas) según el tipo de la organización. */
+export async function traducirPara(
+  dataSource: DataSource,
+  condominioId: number,
+  texto: string,
+): Promise<string> {
+  return traducirUnidad(texto, await tipoUnidadDe(dataSource, condominioId));
 }
 
 /** Tipo de unidad del condominio (null = aún no elegido → se sigue diciendo "casas"). */
@@ -111,9 +246,7 @@ export async function tipoUnidadDe(
       [condominioId],
     );
     const t = rows?.[0]?.tipo_unidad;
-    return t === 'habitaciones' || t === 'departamentos' || t === 'casas'
-      ? t
-      : null;
+    return t === 'empresa' || t === 'departamentos' || t === 'casas' ? t : null;
   } catch {
     return null;
   }

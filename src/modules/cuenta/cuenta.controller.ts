@@ -9,6 +9,7 @@ import {
   Req,
   Res,
   UseGuards,
+  Query,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -18,7 +19,11 @@ import type { UsuarioAutenticado } from '../auth/sesion-validator.service';
 import { PermitirSinSuscripcion } from '../suscripcion/permitir-sin-suscripcion.decorator';
 import { CuentaService } from './cuenta.service';
 import { DerechosService } from './derechos.service';
-import { AceptarPoliticaDto, MarcarTutorialDto, SolicitudDerechoDto } from './dto/derechos.dto';
+import {
+  AceptarPoliticaDto,
+  MarcarTutorialDto,
+  SolicitudDerechoDto,
+} from './dto/derechos.dto';
 import { PoliticaService } from './politica.service';
 import { TutorialService } from './tutorial.service';
 import { entregarSesion, tokenDePeticion } from '../auth/sesion-cookie';
@@ -84,7 +89,10 @@ export class CuentaController {
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Eliminar mi cuenta y el condominio (baja inmediata; borrado tras plazo de gracia)' })
+  @ApiOperation({
+    summary:
+      'Eliminar mi cuenta y el condominio (baja inmediata; borrado tras plazo de gracia)',
+  })
   eliminar(@Req() req: Peticion, @Body() dto: EliminarCuentaDto) {
     return this.eliminacion.solicitar(req.user, dto);
   }
@@ -120,7 +128,9 @@ export class CuentaController {
 
   /** Acceso y portabilidad: descarga de los datos personales de quien consulta. */
   @Get('politica')
-  @ApiOperation({ summary: '¿Aceptó esta persona los términos y la política vigentes?' })
+  @ApiOperation({
+    summary: '¿Aceptó esta persona los términos y la política vigentes?',
+  })
   estadoPolitica(@Req() req: Peticion) {
     return this.politica.estado(req.user);
   }
@@ -128,7 +138,9 @@ export class CuentaController {
   @Post('politica/aceptar')
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
-  @ApiOperation({ summary: 'Aceptar los términos de uso y la política de privacidad vigentes' })
+  @ApiOperation({
+    summary: 'Aceptar los términos de uso y la política de privacidad vigentes',
+  })
   aceptarPolitica(@Req() req: Peticion, @Body() dto: AceptarPoliticaDto) {
     return this.politica.aceptar(req.user, dto.version);
   }
@@ -136,28 +148,34 @@ export class CuentaController {
   /** Tutorial guiado: ¿ya lo vio esta persona? (se recuerda en el servidor, no en el navegador). */
   @Get('tutorial')
   @ApiOperation({ summary: '¿Ya vio esta persona el tutorial guiado vigente?' })
-  estadoTutorial(@Req() req: Peticion) {
-    return this.tutorial.estado(req.user);
+  estadoTutorial(@Req() req: Peticion, @Query('recorrido') recorrido?: string) {
+    return this.tutorial.estado(req.user, recorrido);
   }
 
   @Post('tutorial')
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
-  @ApiOperation({ summary: 'Marcar el tutorial guiado como completado u omitido' })
+  @ApiOperation({
+    summary: 'Marcar el tutorial guiado como completado u omitido',
+  })
   marcarTutorial(@Req() req: Peticion, @Body() dto: MarcarTutorialDto) {
-    return this.tutorial.marcarVisto(req.user, dto.estado);
+    return this.tutorial.marcarVisto(req.user, dto.estado, dto.recorrido);
   }
 
   @Get('mis-datos')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Descargar mis datos personales (acceso / portabilidad)' })
+  @ApiOperation({
+    summary: 'Descargar mis datos personales (acceso / portabilidad)',
+  })
   exportar(@Req() req: Peticion) {
     return this.derechos.exportar(req.user);
   }
 
   @Get('solicitudes-derechos')
-  @ApiOperation({ summary: 'Mis solicitudes de derechos sobre datos personales' })
+  @ApiOperation({
+    summary: 'Mis solicitudes de derechos sobre datos personales',
+  })
   solicitudes(@Req() req: Peticion) {
     return this.derechos.listar(req.user);
   }

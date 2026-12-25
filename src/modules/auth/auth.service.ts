@@ -12,6 +12,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { UsuariosService } from '../usuarios/usuarios.service';
 import { LoginDto } from './dto/login.dto';
+import { claveRevocacion, firmarRevocacion } from './revocacion';
 import { RolUsuario, Usuario } from '../usuarios/entities/usuarios.entity';
 import { ESTADOS_CONDOMINIO_BLOQUEADOS } from '../../common/tenant/membresia';
 
@@ -61,8 +62,9 @@ export class AuthService {
    */
   async cambiarCondominio(usuarioId: number, condominioId: number) {
     const user = await this.usuariosService.findByIdParaSesion(usuarioId);
-    if (!user || !user.activo) throw new UnauthorizedException('Sesión inválida');
-    const pertenece = (await this.condominiosDe(user.id)).some(
+    if (!user || !user.activo)
+      throw new UnauthorizedException('Sesión inválida');
+    const pertenece = (await this.condominiosDe(user.id, user.rol)).some(
       (c) => c.id === condominioId,
     );
     if (!pertenece) {
@@ -74,6 +76,7 @@ export class AuthService {
   /** Condominios habilitados del usuario (los suspendidos o dados de baja no se ofrecen). */
   private async condominiosDe(
     usuarioId: number,
+    rol: RolUsuario,
   ): Promise<{ id: number; nombre: string }[]> {
     const rows = await this.dataSource?.query(
       `SELECT uc.condominio_id, c.nombre AS condominio_nombre
@@ -81,8 +84,9 @@ export class AuthService {
          JOIN condominios c ON c.id = uc.condominio_id
         WHERE uc.usuario_id = $1 AND uc.activo = TRUE
           AND c.estado <> ALL($2::text[])
+          AND NOT ($3::text = 'locatario' AND COALESCE(c.tipo_unidad, '') = 'empresa')
         ORDER BY uc.es_principal DESC, uc.id ASC`,
-      [usuarioId, ESTADOS_CONDOMINIO_BLOQUEADOS],
+      [usuarioId, ESTADOS_CONDOMINIO_BLOQUEADOS, rol],
     );
     return (rows ?? []).map((r: any) => ({
       id: Number(r.condominio_id),
@@ -110,7 +114,7 @@ export class AuthService {
 
       // Condominio de la sesión: el elegido o, si no, el principal (el super_admin no tiene membresía).
       if (user.rol !== RolUsuario.SUPER_ADMIN) {
-        condominios = (await this.condominiosDe(user.id)) ?? [];
+        condominios = (await this.condominiosDe(user.id, user.rol)) ?? [];
         const elegido =
           condominios.find((c) => c.id === condominioElegido) ?? condominios[0];
         condominioId = elegido?.id ?? null;
@@ -125,8 +129,20 @@ export class AuthService {
     }
 
     if (user.rol !== RolUsuario.SUPER_ADMIN && condominioId === null) {
+      // Se distingue al colaborador de una empresa para explicarle por qué no puede entrar.
+      const enEmpresa =
+        user.rol === RolUsuario.LOCATARIO &&
+        !!(
+          await this.dataSource?.query(
+            `SELECT 1 FROM usuario_condominio uc JOIN condominios c ON c.id = uc.condominio_id
+            WHERE uc.usuario_id = $1 AND uc.activo = TRUE AND c.tipo_unidad = 'empresa' LIMIT 1`,
+            [user.id],
+          )
+        )?.length;
       throw new ForbiddenException(
-        'Tu usuario no tiene un condominio habilitado asignado',
+        enEmpresa
+          ? 'En una empresa solo ingresan administradores y guardias.'
+          : 'Tu usuario no tiene un condominio habilitado asignado',
       );
     }
 
@@ -147,6 +163,11 @@ export class AuthService {
     return {
       message: 'Inicio de sesión exitoso',
       access_token: accessToken,
+      token_revocacion: firmarRevocacion(
+        this.jwtService,
+        user.id,
+        user.token_version,
+      ),
       user: {
         id: user.id,
         id_guardia: idGuardia,
@@ -205,6 +226,24 @@ export class AuthService {
       // Logout debe ser idempotente: un token ausente, manipulado o de otra clave
       // no revoca usuarios y tampoco impide borrar la cookie del navegador.
     }
+  }
+
+  /**
+   * Cierre de sesión pendiente (hecho sin señal). Solo revoca si la cuenta sigue en la misma
+   * versión con la que se emitió: repetirlo no tiene efecto.
+   */
+  async revocarPendiente(token: string): Promise<void> {
+    if (!this.dataSource) return;
+    let payload: { sub: number; tv: number };
+    try {
+      payload = this.jwtService.verify(token, { secret: claveRevocacion() });
+    } catch {
+      return; // token inválido o vencido: no hay nada que revocar
+    }
+    await this.dataSource.query(
+      `UPDATE usuarios SET token_version = token_version + 1 WHERE id = $1 AND token_version = $2`,
+      [payload.sub, payload.tv],
+    );
   }
 
   verifyToken(token: string) {

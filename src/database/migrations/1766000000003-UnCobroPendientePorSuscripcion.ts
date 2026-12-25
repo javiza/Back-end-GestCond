@@ -1,7 +1,9 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /** Impide dos cobros en curso para la misma suscripción (doble clic, dos pestañas, cron + botón). */
-export class UnCobroPendientePorSuscripcion1766000000003 implements MigrationInterface {
+export class UnCobroPendientePorSuscripcion1766000000003
+  implements MigrationInterface
+{
   name = 'UnCobroPendientePorSuscripcion1766000000003';
 
   public async up(qr: QueryRunner): Promise<void> {

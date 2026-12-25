@@ -704,7 +704,7 @@ export class ReportesService {
 
   /**
    * Escribe el libro con los nombres de hojas, encabezados y etiquetas del resumen usando el nombre
-   * que eligió el condominio (departamentos, habitaciones…). Los datos de las filas no se tocan.
+   * que eligió el condominio (departamentos, destinos…). Los datos de las filas no se tocan.
    */
   private async finalizarExcel(
     wb: ExcelJS.Workbook,
@@ -721,6 +721,15 @@ export class ReportesService {
               c.value = traducirUnidad(c.value, tipo);
           });
         } else {
+          // En una empresa el tipo "delivery" se muestra como "encomienda" (antes de traducir encabezados).
+          if (tipo === 'empresa') {
+            ws.getRow(1).eachCell((encabezado, col) => {
+              if (encabezado.value !== 'Tipo de visita') return;
+              ws.getColumn(col).eachCell((c, fila) => {
+                if (fila > 1 && c.value === 'delivery') c.value = 'encomienda';
+              });
+            });
+          }
           ws.getRow(1).eachCell((c) => {
             if (typeof c.value === 'string')
               c.value = traducirUnidad(c.value, tipo);

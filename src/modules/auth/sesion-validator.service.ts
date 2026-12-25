@@ -1,3 +1,7 @@
+import {
+  esEmpresa,
+  MENSAJE_SOLO_PERSONAL,
+} from '../../common/tenant/solo-personal';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { UsuariosService } from '../usuarios/usuarios.service';
@@ -80,6 +84,14 @@ export class SesionValidator {
           'Ya no perteneces a este condominio o está deshabilitado',
         );
       }
+    }
+
+    // En una empresa no hay sesiones de locatario, tampoco las abiertas antes de elegir ese tipo.
+    if (
+      usuario.rol === RolUsuario.LOCATARIO &&
+      (await esEmpresa(this.dataSource, Number(condominioId)))
+    ) {
+      throw new UnauthorizedException(MENSAJE_SOLO_PERSONAL);
     }
 
     const idGuardia = esSuperAdmin ? null : (payload.id_guardia ?? null);

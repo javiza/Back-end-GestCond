@@ -90,7 +90,13 @@ export class UsuariosService {
   private async buscarIdentidadExistente(
     rut: string,
     email: string,
-  ): Promise<{ id: number; rut: string; email: string; rol: RolUsuario; activo: boolean } | null> {
+  ): Promise<{
+    id: number;
+    rut: string;
+    email: string;
+    rol: RolUsuario;
+    activo: boolean;
+  } | null> {
     const filas = await this.dataSource.query(
       `SELECT id, rut, email, rol::text AS rol, activo FROM usuarios
         WHERE UPPER(rut) = UPPER($1) OR LOWER(email) = LOWER($2)`,
@@ -118,15 +124,26 @@ export class UsuariosService {
    * su rol, y no se puede usar para tomar una cuenta de administrador o guardia de otro condominio.
    */
   private async vincularIdentidadExistente(
-    existente: { id: number; rut: string; email: string; rol: RolUsuario; activo: boolean },
+    existente: {
+      id: number;
+      rut: string;
+      email: string;
+      rol: RolUsuario;
+      activo: boolean;
+    },
     rol: RolUsuario,
     idCasa: number | undefined,
     condominioId: number,
   ): Promise<Usuario> {
-    if (existente.rol !== RolUsuario.LOCATARIO || rol !== RolUsuario.LOCATARIO || !existente.activo) {
+    if (
+      existente.rol !== RolUsuario.LOCATARIO ||
+      rol !== RolUsuario.LOCATARIO ||
+      !existente.activo
+    ) {
       throw new ConflictException({
         statusCode: 409,
-        message: 'El email o RUT ya se encuentra registrado con otro tipo de cuenta.',
+        message:
+          'El email o RUT ya se encuentra registrado con otro tipo de cuenta.',
         error: 'Conflict',
       });
     }
@@ -149,10 +166,12 @@ export class UsuariosService {
            ON CONFLICT (usuario_id, condominio_id) DO UPDATE SET activo = TRUE`,
           [existente.id, condominioId],
         );
-        const u = (await em.query(
-          `SELECT id, nombre, rut, email FROM usuarios WHERE id = $1`,
-          [existente.id],
-        ))[0];
+        const u = (
+          await em.query(
+            `SELECT id, nombre, rut, email FROM usuarios WHERE id = $1`,
+            [existente.id],
+          )
+        )[0];
         await sincronizarFicha(em, 'locatario', u, condominioId, {
           yaTeniaRol: false,
           idCasa,
@@ -167,9 +186,13 @@ export class UsuariosService {
           error: 'Conflict',
         });
       }
-      throw new InternalServerErrorException('Error interno al crear el usuario.');
+      throw new InternalServerErrorException(
+        'Error interno al crear el usuario.',
+      );
     }
-    const usuario = await this.usuariosRepo.findOne({ where: { id: existente.id } });
+    const usuario = await this.usuariosRepo.findOne({
+      where: { id: existente.id },
+    });
     return this.sinPassword(usuario as Usuario);
   }
 
@@ -181,9 +204,17 @@ export class UsuariosService {
     }
     // La misma persona (mismo RUT y correo) puede ser dueña en varios condominios: se reutiliza su
     // cuenta y solo se le agrega la membresía y su ficha en este condominio.
-    const existente = await this.buscarIdentidadExistente(datos.rut, datos.email);
+    const existente = await this.buscarIdentidadExistente(
+      datos.rut,
+      datos.email,
+    );
     if (existente) {
-      return this.vincularIdentidadExistente(existente, datos.rol, id_casa, condominioId);
+      return this.vincularIdentidadExistente(
+        existente,
+        datos.rol,
+        id_casa,
+        condominioId,
+      );
     }
     const hashedPassword = await bcrypt.hash(datos.password, 10);
     try {

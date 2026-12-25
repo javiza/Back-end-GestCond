@@ -8,11 +8,10 @@ import {
   HttpException,
   ForbiddenException,
   OnModuleInit,
-  OnModuleDestroy,
 } from '@nestjs/common';
 import { ClientKafka } from '@nestjs/microservices';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull } from 'typeorm';
+import { Repository, IsNull, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { RegistroIngreso } from './entities/registro-ingreso.entity';
 import { CreateRegistroIngresoDto } from './dto/create-registro_ingreso.dto';
 import { UpdateRegistroIngresoDto } from './dto/update-registro-ingreso.dto';
@@ -36,16 +35,40 @@ function limpiarRut(rut?: string | null): string | null {
   return /^[0-9]{7,8}-[0-9K]$/.test(r) ? r : null;
 }
 
+/** Plazo máximo para enviar un ingreso anotado sin conexión. */
+const MAX_ATRASO_MS = 24 * 60 * 60 * 1000;
+
+/** La base guarda la hora local de Chile. */
+function horaChile(fecha: Date): Date {
+  return new Date(
+    fecha
+      .toLocaleString('sv-SE', { timeZone: 'America/Santiago' })
+      .replace(' ', 'T'),
+  );
+}
+
+/** Hora declarada por el equipo del guardia; se tolera un reloj adelantado hasta 5 minutos. */
+function horaSinConexion(iso?: string): Date | null {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  const ahora = Date.now();
+  if (!(t >= ahora - MAX_ATRASO_MS && t <= ahora + 5 * 60_000)) {
+    throw new BadRequestException(
+      'El ingreso sin conexión tiene más de 24 horas o la hora del equipo está mal.',
+    );
+  }
+  return horaChile(new Date(Math.min(t, ahora)));
+}
+
 @Injectable()
 export class RegistrosIngresosService implements OnModuleInit {
-    private readonly logger = new Logger(RegistrosIngresosService.name);
+  private readonly logger = new Logger(RegistrosIngresosService.name);
 
   private deliveriesInterval?: ReturnType<typeof setInterval>;
   private verificandoDeliveries = false;
 
   constructor(
     @InjectRepository(RegistroIngreso)
-    
     private readonly repo: Repository<RegistroIngreso>,
 
     @InjectRepository(Guardia)
@@ -92,59 +115,57 @@ export class RegistrosIngresosService implements OnModuleInit {
     }
   }
 
- onModuleInit() {
-  this.deliveriesInterval = setInterval(() => {
-    void this.verificarDeliveriesPendientes().catch((e) => {
-      this.logger.warn(
-        `No se pudieron verificar deliveries pendientes: ${e?.message}`,
-      );
-    });
-  }, 60000);
-}
-
-onModuleDestroy() {
-  if (this.deliveriesInterval) {
-    clearInterval(this.deliveriesInterval);
-    this.deliveriesInterval = undefined;
-  }
-}
-
- async verificarDeliveriesPendientes() {
-  if (this.verificandoDeliveries) return;
-
-  if (!this.repo.manager.connection.isInitialized) {
-    return;
+  onModuleInit() {
+    this.deliveriesInterval = setInterval(() => {
+      void this.verificarDeliveriesPendientes().catch((e) => {
+        this.logger.warn(
+          `No se pudieron verificar deliveries pendientes: ${e?.message}`,
+        );
+      });
+    }, 60000);
   }
 
-  this.verificandoDeliveries = true;
-
-  try {
-    const registros = await this.repo.find({
-      where: {
-        tipoVisita: 'delivery',
-        alertaDelivery: false,
-        fechaHoraSalida: IsNull(),
-        idRegistroPrincipal: IsNull(),
-      },
-    });
-
-    for (const r of registros) {
-      const minutos =
-        (Date.now() - new Date(r.fechaHoraIngreso).getTime()) /
-        1000 /
-        60;
-
-      if (minutos >= 20) {
-        r.alertaDelivery = true;
-
-        await this.repo.save(r);
-        this.gateway.emitirAlertaDelivery(r);
-      }
+  onModuleDestroy() {
+    if (this.deliveriesInterval) {
+      clearInterval(this.deliveriesInterval);
+      this.deliveriesInterval = undefined;
     }
-  } finally {
-    this.verificandoDeliveries = false;
   }
-}
+
+  async verificarDeliveriesPendientes() {
+    if (this.verificandoDeliveries) return;
+
+    if (!this.repo.manager.connection.isInitialized) {
+      return;
+    }
+
+    this.verificandoDeliveries = true;
+
+    try {
+      const registros = await this.repo.find({
+        where: {
+          tipoVisita: 'delivery',
+          alertaDelivery: false,
+          fechaHoraSalida: IsNull(),
+          idRegistroPrincipal: IsNull(),
+        },
+      });
+
+      for (const r of registros) {
+        const minutos =
+          (Date.now() - new Date(r.fechaHoraIngreso).getTime()) / 1000 / 60;
+
+        if (minutos >= 20) {
+          r.alertaDelivery = true;
+
+          await this.repo.save(r);
+          this.gateway.emitirAlertaDelivery(r);
+        }
+      }
+    } finally {
+      this.verificandoDeliveries = false;
+    }
+  }
 
   async findAll(
     condominioId: number,
@@ -255,6 +276,18 @@ onModuleDestroy() {
     }
   }
 
+  /** Registro que ya se guardó con esta clave de envío (reintento del mismo ingreso). */
+  async porClaveEnvio(
+    clave: string | undefined,
+    condominioId: number,
+  ): Promise<RegistroIngreso | null> {
+    if (!clave) return null;
+    return this.repo.findOne({
+      where: { claveEnvio: clave, condominio_id: condominioId },
+      relations: ['guardia', 'autorizacionQR'],
+    });
+  }
+
   async create(
     dto: CreateRegistroIngresoDto,
     idGuardia: number | null,
@@ -266,6 +299,8 @@ onModuleDestroy() {
         'El usuario autenticado no está asociado a un guardia.',
       );
     }
+    const repetido = await this.porClaveEnvio(dto.clave_envio, condominioId);
+    if (repetido) return repetido;
     // Procedimiento de contingencia: si el condominio EXIGE autorización previa para este tipo de
     // visita, el registro directo solo se admite con un QR ya validado de este condominio y sin uso
     // previo. Lo demás debe pasar por la solicitud de acceso (opts.viaSolicitud).
@@ -295,14 +330,36 @@ onModuleDestroy() {
         }
       }
     }
+    // El QR asociado debe ser del mismo condominio.
+    if (dto.id_autorizacion_qr) {
+      const propio = await this.repo.query(
+        `SELECT 1 FROM autorizacion_qr WHERE id = $1 AND condominio_id = $2`,
+        [dto.id_autorizacion_qr, condominioId],
+      );
+      if (!propio?.length) {
+        throw new BadRequestException('La autorización QR indicada no existe.');
+      }
+    }
+    const anotado = horaSinConexion(dto.ingreso_sin_conexion);
     try {
+      const propio = { id_guardia: idGuardia, condominio_id: condominioId };
       const turnoActivo = await this.turnosRepo.findOne({
-        // Turno abierto del guardia autenticado (no el último de toda la BD).
-        where: {
-          observacion_termino: IsNull(),
-          id_guardia: idGuardia,
-          condominio_id: condominioId,
-        },
+        // Turno abierto del guardia autenticado (no el último de toda la BD). Un ingreso anotado sin
+        // conexión pertenece al turno que cubría esa hora, aunque ya esté cerrado.
+        where: anotado
+          ? [
+              {
+                ...propio,
+                observacion_termino: IsNull(),
+                fecha_hora_inicio: LessThanOrEqual(anotado),
+              },
+              {
+                ...propio,
+                fecha_hora_inicio: LessThanOrEqual(anotado),
+                fecha_hora_termino: MoreThanOrEqual(anotado),
+              },
+            ]
+          : { ...propio, observacion_termino: IsNull() },
         relations: ['guardia'],
         order: { fecha_hora_inicio: 'DESC' },
       });
@@ -315,11 +372,7 @@ onModuleDestroy() {
 
       const { guardia } = turnoActivo;
 
-      const fechaChile = new Date(
-        new Date()
-          .toLocaleString('sv-SE', { timeZone: 'America/Santiago' })
-          .replace(' ', 'T'),
-      );
+      const fechaChile = anotado ?? horaChile(new Date());
 
       let rutLimpio: string | null = null;
       if (dto.rut) {
@@ -341,6 +394,7 @@ onModuleDestroy() {
         fechaHoraIngreso: fechaChile,
         alertaDelivery: false,
         alertaLeida: false,
+        claveEnvio: dto.clave_envio ?? null,
         condominio_id: condominioId,
         id_porteria:
           turnoActivo.id_porteria ??
@@ -390,6 +444,11 @@ onModuleDestroy() {
 
       return registro;
     } catch (error: any) {
+      // Dos envíos simultáneos con la misma clave: gana el primero y el otro lo recibe
+      if (error?.code === '23505') {
+        const ganador = await this.porClaveEnvio(dto.clave_envio, condominioId);
+        if (ganador) return ganador;
+      }
       // Los errores HTTP esperados (400, 404...) se devuelven tal cual; antes todo se convertía en 500.
       if (error instanceof HttpException) throw error;
       this.logger.error(error?.message, error?.stack);
@@ -452,7 +511,10 @@ onModuleDestroy() {
     personas: AcompananteDto[],
     idGuardia: number | null | undefined,
     condominioId: number,
+    claveEnvio?: string,
   ): Promise<RegistroIngreso[]> {
+    const repetido = await this.porClaveEnvio(claveEnvio, condominioId);
+    if (repetido) return [repetido];
     const lista = (personas ?? []).filter((p) => p?.nombre?.trim());
     if (!lista.length) {
       throw new BadRequestException(
@@ -479,9 +541,10 @@ onModuleDestroy() {
     }
     try {
       const guardados = await this.repo.save(
-        lista.map((a) =>
+        lista.map((a, i) =>
           this.repo.create({
             ...this.datosDeAcompanante(principal, a),
+            claveEnvio: i === 0 ? (claveEnvio ?? null) : null,
             guardia: turno.guardia,
             fechaHoraIngreso: principal.fechaHoraIngreso,
           }),
@@ -500,6 +563,10 @@ onModuleDestroy() {
       }
       return registros;
     } catch (error: any) {
+      if (error?.code === '23505') {
+        const ganador = await this.porClaveEnvio(claveEnvio, condominioId);
+        if (ganador) return [ganador];
+      }
       if (error instanceof HttpException) throw error;
       this.logger.error(error?.message, error?.stack);
       throw new InternalServerErrorException('Error interno del servidor');
@@ -521,6 +588,7 @@ onModuleDestroy() {
       lugarDestino?: string | null;
       patente?: string | null;
       tipoVehiculo?: string | null;
+      claveEnvio?: string;
       /** La persona principal va primero. El vehículo se asigna a todas (llegan juntas). */
       personas: { nombre: string; rut?: string | null }[];
     },
@@ -528,8 +596,9 @@ onModuleDestroy() {
   ): Promise<RegistroIngreso[]> {
     const ahora = new Date();
     const idPorteria = await this.porteriaDelGuardia(d.idGuardia, condominioId);
-    const entidades = d.personas.map((p) =>
+    const entidades = d.personas.map((p, i) =>
       this.repo.create({
+        claveEnvio: i === 0 ? (d.claveEnvio ?? null) : null,
         condominio_id: condominioId,
         nombre: p.nombre?.trim() || null,
         rut: limpiarRut(p.rut),

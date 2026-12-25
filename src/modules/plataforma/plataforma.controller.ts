@@ -27,7 +27,9 @@ export class PlataformaController {
   constructor(private readonly service: PlataformaService) {}
 
   @Get('dashboard')
-  @ApiOperation({ summary: 'Resumen global, condominios y planes de Registeria' })
+  @ApiOperation({
+    summary: 'Resumen global, condominios y planes de Registeria',
+  })
   dashboard() {
     return this.service.dashboard();
   }
@@ -39,11 +41,17 @@ export class PlataformaController {
     @Body() dto: ActualizarEstadoCondominioDto,
     @Req() req: any,
   ) {
-    return this.service.cambiarEstadoCondominio(id, dto.estado, Number(req.user.id));
+    return this.service.cambiarEstadoCondominio(
+      id,
+      dto.estado,
+      Number(req.user.id),
+    );
   }
 
   @Patch('condominios/:id/suscripcion')
-  @ApiOperation({ summary: 'Cambiar plan o estado comercial de una suscripción' })
+  @ApiOperation({
+    summary: 'Cambiar plan o estado comercial de una suscripción',
+  })
   actualizarSuscripcion(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ActualizarSuscripcionPlataformaDto,
@@ -53,7 +61,9 @@ export class PlataformaController {
   }
 
   @Patch('planes/:id')
-  @ApiOperation({ summary: 'Actualizar nombre, precio o disponibilidad de un plan' })
+  @ApiOperation({
+    summary: 'Actualizar nombre, precio o disponibilidad de un plan',
+  })
   actualizarPlan(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ActualizarPlanDto,

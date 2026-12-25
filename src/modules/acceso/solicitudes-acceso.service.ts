@@ -1,3 +1,4 @@
+import { traducirPara } from '../../common/terminologia/unidad';
 import {
   BadRequestException,
   ConflictException,
@@ -243,6 +244,16 @@ export class SolicitudesAccesoService {
     dto: AutorizacionVerbalDto,
   ) {
     const guardia = await this.guardiaDe(cid, user);
+    // Reintento de un ingreso ya guardado: no se crea otra solicitud ni otro registro
+    const repetido = await this.registros.porClaveEnvio(dto.clave_envio, cid);
+    if (repetido) {
+      const [previa] = await this.ds.query(
+        `SELECT id FROM solicitudes_acceso WHERE id_registro_ingreso = $1 AND condominio_id = $2`,
+        [repetido.id, cid],
+      );
+      if (previa) return this.vistaGuardia(cid, user, previa.id);
+      throw new ConflictException('El ingreso ya fue registrado.');
+    }
     if (dto.id_casa) {
       const casa = await this.ds.query(
         `SELECT id FROM casas WHERE id = $1 AND condominio_id = $2`,
@@ -318,23 +329,11 @@ export class SolicitudesAccesoService {
     await this.evento(ref, 'ALERTA_ADMIN', ACTOR_SISTEMA, {
       motivo: `Autorización ${canalTxt} declarada por el guardia ${guardia.nombre}`,
     });
-    const vista = await this.confirmarIngreso(cid, user, id);
-    // Quienes llegan en el mismo vehículo quedan ligados al ingreso recién registrado
-    if (dto.acompanantes?.length) {
-      const [fila] = await this.ds.query(
-        `SELECT id_registro_ingreso FROM solicitudes_acceso WHERE id = $1 AND condominio_id = $2`,
-        [id, cid],
-      );
-      if (fila?.id_registro_ingreso) {
-        await this.registros.agregarAcompanantes(
-          fila.id_registro_ingreso,
-          dto.acompanantes,
-          user.id_guardia,
-          cid,
-        );
-      }
-    }
-    return vista;
+    // Los acompañantes se guardan junto con el ingreso principal: entran todos o ninguno
+    return this.confirmarIngreso(cid, user, id, {
+      clave_envio: dto.clave_envio,
+      acompanantes: dto.acompanantes,
+    });
   }
 
   private async autorizacionAnticipada(
@@ -614,9 +613,21 @@ export class SolicitudesAccesoService {
       });
 
     const quien = sol.nombre_visita || 'Una visita';
+    const protocolo = informativa
+      ? await traducirPara(
+          this.ds,
+          sol.condominio_id,
+          'protocolo del condominio',
+        )
+      : '';
+    const tipoVisita = await traducirPara(
+      this.ds,
+      sol.condominio_id,
+      sol.tipo_visita,
+    );
     const texto = informativa
-      ? `REGISTERIA: ${quien} (${sol.tipo_visita}) ingresa a ${sol.lugar_destino}. Autorizado por: ${sol.autorizado_por_texto ?? 'protocolo del condominio'}.`
-      : `REGISTERIA: ${quien} (${sol.tipo_visita}) solicita ingresar a ${sol.lugar_destino}. ¿Autoriza el ingreso?`;
+      ? `REGISTERIA: ${quien} (${tipoVisita}) ingresa a ${sol.lugar_destino}. Autorizado por: ${sol.autorizado_por_texto ?? protocolo}.`
+      : `REGISTERIA: ${quien} (${tipoVisita}) solicita ingresar a ${sol.lugar_destino}. ¿Autoriza el ingreso?`;
     const res = await this.wa.enviar({
       condominioId: sol.condominio_id,
       telefono: c.telefono,
@@ -942,7 +953,12 @@ export class SolicitudesAccesoService {
     return this.vistaGuardia(cid, user, id);
   }
 
-  async confirmarIngreso(cid: number, user: UsuarioAutenticado, id: number) {
+  async confirmarIngreso(
+    cid: number,
+    user: UsuarioAutenticado,
+    id: number,
+    envio: Pick<AutorizacionVerbalDto, 'clave_envio' | 'acompanantes'> = {},
+  ) {
     await this.guardiaDe(cid, user);
     const s = await this.cargar(cid, id);
     if (!ESTADOS_HABILITAN_INGRESO.includes(s.estado))
@@ -980,6 +996,7 @@ export class SolicitudesAccesoService {
             lugar_destino: s.lugar_destino,
             tipo_visita: s.tipo_visita as any,
             id_autorizacion_qr: s.id_autorizacion_qr ?? undefined,
+            ...envio,
           },
           user.id_guardia,
           cid,

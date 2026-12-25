@@ -12,7 +12,11 @@ import {
   Min,
 } from 'class-validator';
 
-import { IsRutChileno, IsRutChilenoOpcional, NormalizarRut } from '../../../common/validators/rut.validator';
+import {
+  IsRutChileno,
+  IsRutChilenoOpcional,
+  NormalizarRut,
+} from '../../../common/validators/rut.validator';
 /**
  * Lo único que el dueño de una casa puede cargar de un residente. A propósito NO incluye casa,
  * es_dueno, activo ni usuario: la casa sale de su sesión y el residente nunca será dueño ni

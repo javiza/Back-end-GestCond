@@ -80,14 +80,27 @@ export class PlataformaService {
     );
     if (!actual) throw new NotFoundException('Condominio no encontrado.');
     await this.ds.transaction(async (em) => {
-      await em.query(`UPDATE condominios SET estado = $2, fecha_actualizacion = NOW() WHERE id = $1`, [id, estado]);
+      await em.query(
+        `UPDATE condominios SET estado = $2, fecha_actualizacion = NOW() WHERE id = $1`,
+        [id, estado],
+      );
       await em.query(
         `INSERT INTO auditoria (accion, tabla_afectada, condominio_id, registro_id, detalle, id_usuario)
          VALUES ('UPDATE', 'condominios', NULL, $1, $2::jsonb, $3)`,
-        [id, JSON.stringify({ estado_anterior: actual.estado, estado_nuevo: estado, origen: 'panel_plataforma' }), actorId],
+        [
+          id,
+          JSON.stringify({
+            estado_anterior: actual.estado,
+            estado_nuevo: estado,
+            origen: 'panel_plataforma',
+          }),
+          actorId,
+        ],
       );
     });
-    this.logger.warn(`Super admin #${actorId} cambió estado del condominio #${id}: ${actual.estado} -> ${estado}`);
+    this.logger.warn(
+      `Super admin #${actorId} cambió estado del condominio #${id}: ${actual.estado} -> ${estado}`,
+    );
     return { ok: true, id, estado };
   }
 
@@ -107,9 +120,12 @@ export class PlataformaService {
           LIMIT 1 FOR UPDATE`,
         [condominioId],
       );
-      if (!s) throw new NotFoundException('El condominio no tiene suscripción.');
+      if (!s)
+        throw new NotFoundException('El condominio no tiene suscripción.');
       if (cambios.plan_id) {
-        const [plan] = await em.query(`SELECT id FROM planes WHERE id = $1`, [cambios.plan_id]);
+        const [plan] = await em.query(`SELECT id FROM planes WHERE id = $1`, [
+          cambios.plan_id,
+        ]);
         if (!plan) throw new NotFoundException('Plan no encontrado.');
       }
       const nuevoEstado = cambios.estado ?? s.estado;
@@ -133,9 +149,25 @@ export class PlataformaService {
       await em.query(
         `INSERT INTO auditoria (accion, tabla_afectada, condominio_id, registro_id, detalle, id_usuario)
          VALUES ('UPDATE', 'suscripciones', NULL, $1, $2::jsonb, $3)`,
-        [s.id, JSON.stringify({ condominio_id: condominioId, estado_anterior: s.estado, estado_nuevo: nuevoEstado, plan_id_anterior: s.plan_id, plan_id_nuevo: cambios.plan_id ?? s.plan_id, origen: 'panel_plataforma' }), actorId],
+        [
+          s.id,
+          JSON.stringify({
+            condominio_id: condominioId,
+            estado_anterior: s.estado,
+            estado_nuevo: nuevoEstado,
+            plan_id_anterior: s.plan_id,
+            plan_id_nuevo: cambios.plan_id ?? s.plan_id,
+            origen: 'panel_plataforma',
+          }),
+          actorId,
+        ],
       );
-      return { ok: true, condominio_id: condominioId, estado: nuevoEstado, plan_id: cambios.plan_id ?? s.plan_id };
+      return {
+        ok: true,
+        condominio_id: condominioId,
+        estado: nuevoEstado,
+        plan_id: cambios.plan_id ?? s.plan_id,
+      };
     });
   }
 
@@ -144,8 +176,12 @@ export class PlataformaService {
     cambios: { nombre?: string; precio_mensual?: number; activo?: boolean },
     actorId: number,
   ) {
-    if (!Object.keys(cambios).length) throw new BadRequestException('No hay cambios para guardar.');
-    const [actual] = await this.ds.query(`SELECT id, nombre, precio_mensual, activo FROM planes WHERE id = $1`, [id]);
+    if (!Object.keys(cambios).length)
+      throw new BadRequestException('No hay cambios para guardar.');
+    const [actual] = await this.ds.query(
+      `SELECT id, nombre, precio_mensual, activo FROM planes WHERE id = $1`,
+      [id],
+    );
     if (!actual) throw new NotFoundException('Plan no encontrado.');
     await this.ds.query(
       `UPDATE planes
@@ -153,12 +189,27 @@ export class PlataformaService {
               precio_mensual = COALESCE($3, precio_mensual),
               activo = COALESCE($4, activo)
         WHERE id = $1`,
-      [id, cambios.nombre ?? null, cambios.precio_mensual ?? null, cambios.activo ?? null],
+      [
+        id,
+        cambios.nombre ?? null,
+        cambios.precio_mensual ?? null,
+        cambios.activo ?? null,
+      ],
     );
     await this.ds.query(
       `INSERT INTO auditoria (accion, tabla_afectada, condominio_id, registro_id, detalle, id_usuario)
        VALUES ('UPDATE', 'planes', NULL, $1, $2::jsonb, $3)`,
-      [id, JSON.stringify({ nombre_anterior: actual.nombre, precio_anterior: actual.precio_mensual, activo_anterior: actual.activo, cambios, origen: 'panel_plataforma' }), actorId],
+      [
+        id,
+        JSON.stringify({
+          nombre_anterior: actual.nombre,
+          precio_anterior: actual.precio_mensual,
+          activo_anterior: actual.activo,
+          cambios,
+          origen: 'panel_plataforma',
+        }),
+        actorId,
+      ],
     );
     this.logger.warn(`Super admin #${actorId} actualizó plan #${id}`);
     return { ok: true, id };

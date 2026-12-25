@@ -6,11 +6,14 @@ import {
   Length,
   IsInt,
   Min,
-  } from 'class-validator';
+} from 'class-validator';
 
 import { ApiProperty } from '@nestjs/swagger';
 
-import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
+import {
+  IsRutChileno,
+  NormalizarRut,
+} from '../../../common/validators/rut.validator';
 export class CreateFamiliareDto {
   @ApiProperty({
     example: 'Juan Pérez',

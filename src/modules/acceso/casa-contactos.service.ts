@@ -1,3 +1,4 @@
+import { tipoUnidadDe, traducirUnidad } from '../../common/terminologia/unidad';
 import {
   BadRequestException,
   Injectable,
@@ -34,6 +35,7 @@ export class CasaContactosService {
     if (!casa.length)
       throw new NotFoundException('La casa no existe en tu condominio.');
 
+    const tipo = await tipoUnidadDe(this.ds, condominioId);
     const [residentes, familiares, designados] = await Promise.all([
       this.ds.query(
         `SELECT id, nombre, telefono, email, es_dueno FROM residentes
@@ -89,7 +91,10 @@ export class CasaContactosService {
         nombre: r.nombre,
         telefono: normalizarTelefono(r.telefono),
         email: r.email ?? null,
-        relacion: r.es_dueno ? 'Residente · Dueño' : 'Residente',
+        relacion: traducirUnidad(
+          r.es_dueno ? 'Residente · Dueño' : 'Residente',
+          tipo,
+        ),
         id_residente: r.id,
         rol_responsable: null,
         id_contacto: null,
@@ -99,7 +104,7 @@ export class CasaContactosService {
         nombre: f.nombre,
         telefono: normalizarTelefono(f.telefono),
         email: f.email ?? null,
-        relacion: `${f.parentesco || 'Familiar'} de ${f.residente}`,
+        relacion: `${f.parentesco || traducirUnidad('Familiar', tipo)} de ${f.residente}`,
         id_residente: null,
         rol_responsable: null,
         id_contacto: null,

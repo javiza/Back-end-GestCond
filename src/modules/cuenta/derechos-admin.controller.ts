@@ -1,4 +1,17 @@
-import { Body, Controller, Get, HttpCode, Param, ParseEnumPipe, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseEnumPipe,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -24,7 +37,9 @@ export class DerechosAdminController {
   constructor(private readonly service: DerechosAdminService) {}
 
   @Get('solicitudes')
-  @ApiOperation({ summary: 'Solicitudes de derechos del condominio (con plazo y vencimiento)' })
+  @ApiOperation({
+    summary: 'Solicitudes de derechos del condominio (con plazo y vencimiento)',
+  })
   listar(@CondominioId() cid: number, @Query('estado') estado?: string) {
     return this.service.listar(cid, estado);
   }
@@ -32,17 +47,28 @@ export class DerechosAdminController {
   @Post('solicitudes')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Registrar la solicitud de una persona sin cuenta (visita, proveedor…)' })
-  registrar(@CondominioId() cid: number, @Req() req: { user: { id: number } }, @Body() dto: RegistrarSolicitudTitularDto) {
+  @ApiOperation({
+    summary:
+      'Registrar la solicitud de una persona sin cuenta (visita, proveedor…)',
+  })
+  registrar(
+    @CondominioId() cid: number,
+    @Req() req: { user: { id: number } },
+    @Body() dto: RegistrarSolicitudTitularDto,
+  ) {
     return this.service.registrarTitular(cid, req.user.id, dto);
   }
 
   @Patch('solicitudes/:origen/:id')
-  @ApiOperation({ summary: 'Responder, rechazar con fundamento o prorrogar (una vez) una solicitud' })
+  @ApiOperation({
+    summary:
+      'Responder, rechazar con fundamento o prorrogar (una vez) una solicitud',
+  })
   gestionar(
     @CondominioId() cid: number,
     @Req() req: { user: { id: number } },
-    @Param('origen', new ParseEnumPipe(ORIGENES_SOLICITUD)) origen: OrigenSolicitud,
+    @Param('origen', new ParseEnumPipe(ORIGENES_SOLICITUD))
+    origen: OrigenSolicitud,
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: GestionarSolicitudDto,
   ) {
@@ -51,11 +77,15 @@ export class DerechosAdminController {
 
   @Post('solicitudes/:origen/:id/supresion')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Ejecutar la supresión (anonimización) de una solicitud de supresión' })
+  @ApiOperation({
+    summary:
+      'Ejecutar la supresión (anonimización) de una solicitud de supresión',
+  })
   suprimir(
     @CondominioId() cid: number,
     @Req() req: { user: { id: number } },
-    @Param('origen', new ParseEnumPipe(ORIGENES_SOLICITUD)) origen: OrigenSolicitud,
+    @Param('origen', new ParseEnumPipe(ORIGENES_SOLICITUD))
+    origen: OrigenSolicitud,
     @Param('id', ParseIntPipe) id: number,
   ) {
     return this.service.ejecutarSupresion(origen, id, cid, req.user.id);

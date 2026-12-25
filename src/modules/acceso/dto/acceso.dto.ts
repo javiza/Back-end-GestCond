@@ -1,4 +1,5 @@
 import {
+  IsUUID,
   ArrayMaxSize,
   IsArray,
   IsBoolean,
@@ -16,7 +17,10 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
-import { IsRutChileno, NormalizarRut } from '../../../common/validators/rut.validator';
+import {
+  IsRutChileno,
+  NormalizarRut,
+} from '../../../common/validators/rut.validator';
 import { AcompananteDto } from '../../autorizacion_qr/dto/acompanante.dto';
 import { MAX_ACOMPANANTES_QR } from '../../autorizacion_qr/dto/create-autorizacion_qr.dto';
 export class ContactoEmergenciaDto {
@@ -115,6 +119,9 @@ export class DecisionAdminDto {
  * Queda como solicitud AUTORIZADA con quién autorizó, por qué canal y quién lo declaró (el guardia).
  */
 export class AutorizacionVerbalDto {
+  @IsOptional()
+  @IsUUID()
+  clave_envio?: string;
   @IsIn(['visita', 'delivery', 'trabajador']) tipo_visita!:
     | 'visita'
     | 'delivery'

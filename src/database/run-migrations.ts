@@ -9,6 +9,26 @@ import { esCaidaDeConexion } from './pg-conexion';
 /** Clave del candado de PostgreSQL que serializa las migraciones entre instancias. */
 const MIGRATION_LOCK_KEY = 727274;
 
+const HOSTS_LOCALES = new Set([
+  '',
+  'localhost',
+  '127.0.0.1',
+  '::1',
+  'host.docker.internal',
+]);
+
+/**
+ * En desarrollo no se migra sola una base remota: `npm run start:dev` con las credenciales
+ * del servidor en .env cambiaría su esquema. Para hacerlo a propósito: ALLOW_REMOTE_MIGRATIONS=true.
+ */
+export function migracionRemotaBloqueada(env: NodeJS.ProcessEnv): boolean {
+  return (
+    env.NODE_ENV === 'development' &&
+    !HOSTS_LOCALES.has((env.DB_HOST ?? '').trim().toLowerCase()) &&
+    (env.ALLOW_REMOTE_MIGRATIONS ?? '').toLowerCase() !== 'true'
+  );
+}
+
 /**
  * Ejecuta las migraciones pendientes ANTES de que la aplicación abra el puerto.
  *
@@ -32,8 +52,11 @@ export async function runPendingMigrations(): Promise<void> {
       // Una base remota puede cortar la conexión (o estar despertando): se reintenta antes de rendirse.
       // Es seguro repetir: el candado se libera solo al caer la conexión y las migraciones ya aplicadas no se repiten.
       if (!esCaidaDeConexion(e) || intento >= INTENTOS) throw e;
-      log.warn(`Conexión con la base interrumpida durante las migraciones (intento ${intento}/${INTENTOS}); reintentando en 3 s...`);
-      if (dataSource.isInitialized) await dataSource.destroy().catch(() => undefined);
+      log.warn(
+        `Conexión con la base interrumpida durante las migraciones (intento ${intento}/${INTENTOS}); reintentando en 3 s...`,
+      );
+      if (dataSource.isInitialized)
+        await dataSource.destroy().catch(() => undefined);
       await new Promise((r) => setTimeout(r, 3000));
     }
   }
@@ -45,6 +68,14 @@ async function ejecutarMigraciones(log: Logger): Promise<void> {
     return;
   }
 
+  if (migracionRemotaBloqueada(process.env)) {
+    log.warn(
+      `NODE_ENV=development con una base remota: no se migra automáticamente. ` +
+        'Usa una base local o define ALLOW_REMOTE_MIGRATIONS=true.',
+    );
+    return;
+  }
+
   await dataSource.initialize();
   const lockRunner = dataSource.createQueryRunner();
   await lockRunner.connect();
@@ -52,7 +83,9 @@ async function ejecutarMigraciones(log: Logger): Promise<void> {
   // reservado sin escucha de errores tumba el proceso si el servidor la corta; así solo se avisa
   // (si se pierde, PostgreSQL libera el candado por sí solo).
   (lockRunner as any).databaseConnection?.on?.('error', (e: Error) =>
-    log.warn(`La conexión del candado de migraciones se interrumpió: ${e.message}`),
+    log.warn(
+      `La conexión del candado de migraciones se interrumpió: ${e.message}`,
+    ),
   );
   try {
     const t = await lockRunner.query(
@@ -97,7 +130,9 @@ async function ejecutarMigraciones(log: Logger): Promise<void> {
       // Si la conexión ya se cayó, el candado se liberó solo: no es motivo para fallar.
       await lockRunner
         .query(`SELECT pg_advisory_unlock($1)`, [MIGRATION_LOCK_KEY])
-        .catch((e: Error) => log.warn(`No se pudo liberar el candado (ya liberado): ${e.message}`));
+        .catch((e: Error) =>
+          log.warn(`No se pudo liberar el candado (ya liberado): ${e.message}`),
+        );
     }
   } finally {
     await lockRunner.release().catch(() => undefined);

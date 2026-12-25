@@ -3,7 +3,9 @@ import {
   IsArray,
   IsNotEmpty,
   IsOptional,
+  IsISO8601,
   IsString,
+  IsUUID,
   IsIn,
   MaxLength,
   ValidateNested,
@@ -99,6 +101,15 @@ export class CreateRegistroIngresoDto {
   })
   @IsOptional()
   fecha_hora_ingreso?: Date;
+
+  @IsOptional()
+  @IsUUID()
+  clave_envio?: string;
+
+  /** Hora real de un ingreso anotado sin conexión (ISO 8601, máximo 24 h atrás). */
+  @IsOptional()
+  @IsISO8601()
+  ingreso_sin_conexion?: string;
 
   @ApiPropertyOptional({
     type: [AcompananteDto],

@@ -74,6 +74,10 @@ export class RegistroIngreso {
   @Column({ name: 'id_registro_principal', type: 'int', nullable: true })
   idRegistroPrincipal?: number | null;
 
+  /** UUID que genera el front por cada ingreso; un reintento con la misma clave no duplica. */
+  @Column({ name: 'clave_envio', type: 'uuid', nullable: true, select: false })
+  claveEnvio?: string | null;
+
   @Column({ name: 'alerta_delivery', type: 'boolean', default: false })
   alertaDelivery: boolean;
 

@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
@@ -121,8 +122,23 @@ export class RondasService {
   }
 
   // Actualizar una ronda existente (solo la observación)
-  async update(id: number, dto: UpdateRondaDto, condominioId: number) {
+  async update(
+    id: number,
+    dto: UpdateRondaDto,
+    condominioId: number,
+    idGuardia: number | null = null,
+  ) {
     const ronda = await this.findOne(id, condominioId);
+    // Quien hizo la ronda o el guardia a cargo de ese turno.
+    if (
+      idGuardia !== null &&
+      ronda.guardia?.id !== idGuardia &&
+      ronda.turno?.id_guardia !== idGuardia
+    ) {
+      throw new ForbiddenException(
+        'No puedes modificar la ronda de otro guardia.',
+      );
+    }
     ronda.observacion_ronda = dto.observacion_ronda ?? ronda.observacion_ronda;
     return this.repo.save(ronda);
   }

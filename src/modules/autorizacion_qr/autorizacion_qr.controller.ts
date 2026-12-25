@@ -18,8 +18,10 @@ import { AutorizacionQRService } from './autorizacion_qr.service';
 import {
   ActualizarAutorizacionDto,
   CrearAutorizacionDto,
+  CrearVisitaTelefonicaDto,
 } from './dto/create-autorizacion_qr.dto';
 import { ValidarQRDto } from './dto/validar-qr.dto';
+import { LlegadaDto } from './dto/validar-qr.dto';
 import {
   AcompananteDto,
   ActualizarAcompananteDto,
@@ -58,6 +60,45 @@ export class AutorizacionQRController {
     @CondominioId() cid: number,
   ) {
     return this.service.crear(dto, req.user, cid);
+  }
+
+  @Post('telefonica')
+  @Roles(RolUsuario.GUARDIA, RolUsuario.ADMINISTRADOR)
+  @ApiOperation({
+    summary: 'Anotar una visita avisada por teléfono (solo modo empresa)',
+  })
+  programarTelefonica(
+    @Body() dto: CrearVisitaTelefonicaDto,
+    @Request() req,
+    @CondominioId() cid: number,
+  ) {
+    return this.service.programarTelefonica(dto, req.user, cid);
+  }
+
+  @Post(':id/llegada')
+  @Roles(RolUsuario.GUARDIA)
+  @ApiOperation({
+    summary:
+      'Confirmar la llegada de una visita programada (solo modo empresa)',
+  })
+  confirmarLlegada(
+    @Param('id', ParseIntPipe) id: number,
+    @Request() req,
+    @CondominioId() cid: number,
+    @Body() dto?: LlegadaDto,
+  ) {
+    return this.service.confirmarLlegada(id, req.user, cid, dto?.clave_envio);
+  }
+
+  @Delete('telefonica/:id')
+  @Roles(RolUsuario.GUARDIA, RolUsuario.ADMINISTRADOR)
+  @ApiOperation({ summary: 'Quitar una visita telefónica que no ha ingresado' })
+  quitarTelefonica(
+    @Param('id', ParseIntPipe) id: number,
+    @Request() req,
+    @CondominioId() cid: number,
+  ) {
+    return this.service.quitarTelefonica(id, req.user, cid);
   }
 
   @Post('consultar')

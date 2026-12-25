@@ -1,7 +1,7 @@
 {
-  "name": "sentri-backend",
+  "name": "registeria-backend",
   "version": "0.0.1",
-  "description": "app para gestion de control de ingresos y personal del condominio",
+  "description": "app para gestion de control de ingresos y personal del recinto",
   "author": "jonathan alexander bustos ramos",
   "private": true,
   "license": "UNLICENSED",

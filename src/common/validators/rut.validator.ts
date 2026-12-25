@@ -11,7 +11,9 @@ export function normalizarRutEntrada(value: unknown): unknown {
   const texto = value.trim();
   if (!/^[0-9][0-9.\s]*-?\s*[0-9kK]$/.test(texto)) return value;
   const limpio = texto.replace(/[^0-9kK]/g, '').toUpperCase();
-  return limpio.length > 1 ? `${limpio.slice(0, -1)}-${limpio.slice(-1)}` : value;
+  return limpio.length > 1
+    ? `${limpio.slice(0, -1)}-${limpio.slice(-1)}`
+    : value;
 }
 
 /** Acepta el RUT con o sin puntos/guion y lo deja en formato "12345678-9" antes de validar y guardar. */
@@ -21,7 +23,8 @@ export function NormalizarRut() {
 
 /** Módulo 11: comprueba que el dígito verificador corresponda al cuerpo. Espera "12345678-9" (sin puntos). */
 export function rutTieneDvCorrecto(value: unknown): boolean {
-  if (typeof value !== 'string' || !/^\d{7,8}-[0-9Kk]$/.test(value)) return false;
+  if (typeof value !== 'string' || !/^\d{7,8}-[0-9Kk]$/.test(value))
+    return false;
   const [cuerpo, dv] = value.split('-');
   let suma = 0;
   let multiplo = 2;
@@ -30,7 +33,8 @@ export function rutTieneDvCorrecto(value: unknown): boolean {
     multiplo = multiplo < 7 ? multiplo + 1 : 2;
   }
   const esperado = 11 - (suma % 11);
-  const dvFinal = esperado === 11 ? '0' : esperado === 10 ? 'K' : String(esperado);
+  const dvFinal =
+    esperado === 11 ? '0' : esperado === 10 ? 'K' : String(esperado);
   return dvFinal === dv.toUpperCase();
 }
 

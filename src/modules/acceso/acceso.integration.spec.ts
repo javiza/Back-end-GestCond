@@ -225,11 +225,11 @@ describeDb(
         )
       )[0].id;
       await ds.query(
-        `INSERT INTO residentes (nombre, rut, email, telefono, id_casa, id_usuario, condominio_id) VALUES ('Res A',$1,'ra@x.cl',$2,$3,$4,$5)`,
+        `INSERT INTO residentes (nombre, rut, email, telefono, id_casa, id_usuario, condominio_id) VALUES ('Res A',$1,'ra${sufijo}@x.cl',$2,$3,$4,$5)`,
         [`${n}6-6`, '+56 9 1111 0001', casaA, ownerQrA, A],
       );
       await ds.query(
-        `INSERT INTO residentes (nombre, rut, email, telefono, id_casa, condominio_id) VALUES ('Res B',$1,'rb@x.cl',$2,$3,$4)`,
+        `INSERT INTO residentes (nombre, rut, email, telefono, id_casa, condominio_id) VALUES ('Res B',$1,'rb${sufijo}@x.cl',$2,$3,$4)`,
         [`${n}7-7`, TEL_B, casaB, B],
       );
       idGuardiaA = (
@@ -257,6 +257,13 @@ describeDb(
     // ───────────────────────── aislamiento de configuración ─────────────────────────
     describe('configuración independiente por condominio', () => {
       it('cambiar la regla de A no modifica la de B y queda auditado solo en A', async () => {
+        // Deja A en otros valores: sobre una base ya usada no habría nada que cambiar.
+        await config.actualizar(A, adminA.id, {
+          espera_whatsapp_seg: 60,
+          accion_sin_respuesta: 'DENEGAR',
+          instrucciones_guardia: 'Valor previo',
+          motivo_cambio: 'preparación de la prueba',
+        });
         const antesB = await config.obtener(B);
         const nueva = await config.actualizar(A, adminA.id, {
           espera_whatsapp_seg: 30,

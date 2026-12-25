@@ -79,7 +79,7 @@ import { POOL_EXTRA, poolErrorHandler } from './database/pg-conexion';
     }),
 
     // Límite de peticiones global; los endpoints sensibles lo ajustan con @Throttle (ver auth.controller).
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
 
     KafkaModule,
 

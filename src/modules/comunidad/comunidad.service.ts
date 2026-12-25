@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { CrearComunidadItemDto, CambiarEstadoComunidadDto } from './dto/comunidad.dto';
+import {
+  CrearComunidadItemDto,
+  CambiarEstadoComunidadDto,
+} from './dto/comunidad.dto';
 
 export const TIPOS_COMUNIDAD = [
   'ENCOMIENDA',
@@ -17,7 +20,15 @@ export const TIPOS_COMUNIDAD = [
 ] as const;
 export type TipoComunidad = (typeof TIPOS_COMUNIDAD)[number];
 
-const ESTADOS = ['NUEVO', 'PENDIENTE', 'EN_PROCESO', 'RESUELTO', 'ENTREGADO', 'CANCELADO', 'RECHAZADO'] as const;
+const ESTADOS = [
+  'NUEVO',
+  'PENDIENTE',
+  'EN_PROCESO',
+  'RESUELTO',
+  'ENTREGADO',
+  'CANCELADO',
+  'RECHAZADO',
+] as const;
 
 export interface ComunidadActor {
   id: number;
@@ -45,25 +56,37 @@ export class ComunidadService {
     return this.esAdmin(actor) || actor.rol === 'guardia';
   }
 
-  async crear(actor: ComunidadActor, tipo: TipoComunidad, dto: CrearComunidadItemDto) {
+  async crear(
+    actor: ComunidadActor,
+    tipo: TipoComunidad,
+    dto: CrearComunidadItemDto,
+  ) {
     const condominioId = this.tenant(actor);
     if (tipo === 'EMERGENCIA' && !this.esOperador(actor)) {
-      throw new ForbiddenException('Solo administración o guardias pueden emitir emergencias.');
+      throw new ForbiddenException(
+        'Solo administración o guardias pueden emitir emergencias.',
+      );
     }
     if (tipo === 'ENCOMIENDA' && !this.esOperador(actor)) {
-      throw new ForbiddenException('Solo portería o administración pueden registrar encomiendas.');
+      throw new ForbiddenException(
+        'Solo portería o administración pueden registrar encomiendas.',
+      );
     }
 
     let inicio: Date | null = null;
     let fin: Date | null = null;
     if (tipo === 'RESERVA') {
       if (!dto.fecha_inicio || !dto.fecha_fin || !dto.recurso?.trim()) {
-        throw new BadRequestException('Una reserva requiere recurso, fecha_inicio y fecha_fin.');
+        throw new BadRequestException(
+          'Una reserva requiere recurso, fecha_inicio y fecha_fin.',
+        );
       }
       inicio = new Date(dto.fecha_inicio);
       fin = new Date(dto.fecha_fin);
       if (!(inicio < fin) || inicio.getTime() <= Date.now()) {
-        throw new BadRequestException('El horario de reserva no es válido o ya pasó.');
+        throw new BadRequestException(
+          'El horario de reserva no es válido o ya pasó.',
+        );
       }
     }
 
@@ -71,10 +94,9 @@ export class ComunidadService {
     // condominio/recurso evita que dos solicitudes simultáneas reserven el mismo horario.
     return this.ds.transaction(async (em) => {
       if (tipo === 'RESERVA') {
-        await em.query(
-          `SELECT pg_advisory_xact_lock(hashtext($1))`,
-          [`sentri-reserva:${condominioId}:${dto.recurso!.trim().toLowerCase()}`],
-        );
+        await em.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+          `sentri-reserva:${condominioId}:${dto.recurso!.trim().toLowerCase()}`,
+        ]);
         const conflictos = await em.query(
           `SELECT id FROM comunidad_items
             WHERE condominio_id = $1 AND tipo = 'RESERVA' AND LOWER(recurso) = LOWER($2)
@@ -83,7 +105,10 @@ export class ComunidadService {
             LIMIT 1`,
           [condominioId, dto.recurso!.trim(), dto.fecha_inicio, dto.fecha_fin],
         );
-        if (conflictos.length) throw new BadRequestException('Ese espacio ya está reservado en el horario solicitado.');
+        if (conflictos.length)
+          throw new BadRequestException(
+            'Ese espacio ya está reservado en el horario solicitado.',
+          );
       }
 
       let destino: number | null = null;
@@ -93,7 +118,10 @@ export class ComunidadService {
             WHERE uc.usuario_id = $1 AND uc.condominio_id = $2 AND uc.activo = TRUE AND u.activo = TRUE LIMIT 1`,
           [dto.usuario_destino_id, condominioId],
         );
-        if (!miembro.length) throw new BadRequestException('El destinatario no pertenece a este condominio.');
+        if (!miembro.length)
+          throw new BadRequestException(
+            'El destinatario no pertenece a este condominio.',
+          );
         destino = dto.usuario_destino_id;
       } else if (tipo === 'ENCOMIENDA' && dto.unidad?.trim()) {
         // Resuelve al responsable con sesión habilitada a partir de la dirección de la casa.
@@ -113,7 +141,20 @@ export class ComunidadService {
           (condominio_id, tipo, estado, titulo, detalle, unidad, recurso, fecha_inicio, fecha_fin, creado_por, usuario_destino_id, datos)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)
          RETURNING id, condominio_id, tipo, estado, titulo, detalle, unidad, recurso, fecha_inicio, fecha_fin, creado_por, usuario_destino_id, datos, creado_en`,
-        [condominioId, tipo, tipo === 'RESERVA' ? 'PENDIENTE' : 'NUEVO', dto.titulo.trim(), dto.detalle ?? null, dto.unidad ?? null, dto.recurso ?? null, dto.fecha_inicio ?? null, dto.fecha_fin ?? null, actor.id, destino, JSON.stringify(dto.datos ?? {})],
+        [
+          condominioId,
+          tipo,
+          tipo === 'RESERVA' ? 'PENDIENTE' : 'NUEVO',
+          dto.titulo.trim(),
+          dto.detalle ?? null,
+          dto.unidad ?? null,
+          dto.recurso ?? null,
+          dto.fecha_inicio ?? null,
+          dto.fecha_fin ?? null,
+          actor.id,
+          destino,
+          JSON.stringify(dto.datos ?? {}),
+        ],
       );
       const item = filas[0];
 
@@ -130,7 +171,12 @@ export class ComunidadService {
            SELECT $1, uc.usuario_id, $2, $3, 'EMERGENCIA', 'comunidad', $4
              FROM usuario_condominio uc JOIN usuarios u ON u.id = uc.usuario_id
             WHERE uc.condominio_id = $1 AND uc.activo = TRUE AND u.activo = TRUE`,
-          [condominioId, item.titulo, item.detalle ?? 'Se ha emitido una alerta de emergencia.', item.id],
+          [
+            condominioId,
+            item.titulo,
+            item.detalle ?? 'Se ha emitido una alerta de emergencia.',
+            item.id,
+          ],
         );
       }
       return item;
@@ -153,18 +199,30 @@ export class ComunidadService {
     );
   }
 
-  async cambiarEstado(actor: ComunidadActor, id: number, dto: CambiarEstadoComunidadDto) {
+  async cambiarEstado(
+    actor: ComunidadActor,
+    id: number,
+    dto: CambiarEstadoComunidadDto,
+  ) {
     const condominioId = this.tenant(actor);
     const estado = dto.estado.trim().toUpperCase();
-    if (!(ESTADOS as readonly string[]).includes(estado)) throw new BadRequestException('Estado no válido.');
+    if (!(ESTADOS as readonly string[]).includes(estado))
+      throw new BadRequestException('Estado no válido.');
     const item = await this.ds.query(
       `SELECT id, tipo, creado_por, usuario_destino_id FROM comunidad_items WHERE id = $1 AND condominio_id = $2`,
       [id, condominioId],
     );
     if (!item.length) throw new NotFoundException('Registro no encontrado.');
-    const propio = Number(item[0].creado_por) === actor.id || Number(item[0].usuario_destino_id) === actor.id;
-    if (!this.esOperador(actor) && !(propio && item[0].tipo === 'RESERVA' && estado === 'CANCELADO')) {
-      throw new ForbiddenException('No tienes permiso para cambiar este registro.');
+    const propio =
+      Number(item[0].creado_por) === actor.id ||
+      Number(item[0].usuario_destino_id) === actor.id;
+    if (
+      !this.esOperador(actor) &&
+      !(propio && item[0].tipo === 'RESERVA' && estado === 'CANCELADO')
+    ) {
+      throw new ForbiddenException(
+        'No tienes permiso para cambiar este registro.',
+      );
     }
     const filas = await this.ds.query(
       `UPDATE comunidad_items SET estado = $3, actualizado_en = CURRENT_TIMESTAMP
@@ -192,11 +250,19 @@ export class ComunidadService {
         WHERE id = $1 AND condominio_id = $2 AND usuario_destino_id = $3 RETURNING id, leida_en`,
       [id, condominioId, actor.id],
     );
-    if (!rows.length) throw new NotFoundException('Notificación no encontrada.');
+    if (!rows.length)
+      throw new NotFoundException('Notificación no encontrada.');
     return rows[0];
   }
 
-  private async notificar(condominioId: number, usuarioId: number, titulo: string, mensaje: string, tipo: string, referenciaId: number) {
+  private async notificar(
+    condominioId: number,
+    usuarioId: number,
+    titulo: string,
+    mensaje: string,
+    tipo: string,
+    referenciaId: number,
+  ) {
     await this.ds.query(
       `INSERT INTO notificaciones (condominio_id, usuario_destino_id, titulo, mensaje, tipo, referencia_tipo, referencia_id)
        VALUES ($1,$2,$3,$4,$5,'comunidad',$6)`,

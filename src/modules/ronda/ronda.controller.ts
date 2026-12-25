@@ -57,9 +57,13 @@ export class RondasController {
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateRondaDto,
+    @Request() req,
     @CondominioId() cid: number,
   ) {
-    return this.service.update(id, dto, cid);
+    // El administrador puede corregir cualquiera; un guardia, solo las que le corresponden.
+    const idGuardia =
+      req.user?.rol === RolUsuario.GUARDIA ? (req.user.id_guardia ?? 0) : null;
+    return this.service.update(id, dto, cid, idGuardia);
   }
 
   @Delete(':id')

@@ -36,7 +36,10 @@ describe('ComunidadService', () => {
     const hasta = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
     await expect(
       service.crear(residente, 'RESERVA', {
-        titulo: 'Quincho', recurso: 'Quincho 1', fecha_inicio: desde, fecha_fin: hasta,
+        titulo: 'Quincho',
+        recurso: 'Quincho 1',
+        fecha_inicio: desde,
+        fecha_fin: hasta,
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(em.query).toHaveBeenCalledTimes(2);

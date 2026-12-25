@@ -1,3 +1,7 @@
+import {
+  esEmpresa,
+  MENSAJE_SOLO_PERSONAL,
+} from '../../common/tenant/solo-personal';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
@@ -61,6 +65,9 @@ const ALIAS_COLUMNAS: Record<string, keyof Omit<FilaExcel, 'fila'>> = {
   departamento: 'direccion',
   habitacion: 'direccion',
   vivienda: 'direccion',
+  direccion_destino: 'direccion',
+  destino: 'direccion',
+  lugar: 'direccion',
   nombre: 'nombre',
   nombre_dueno: 'nombre',
   dueno: 'nombre',
@@ -176,6 +183,9 @@ export class CasasImportService {
   /** Plantilla .xlsx con las columnas esperadas, un ejemplo y las instrucciones. */
   async generarPlantilla(condominioId: number): Promise<Buffer> {
     const tipo = await tipoUnidadDe(this.dataSource, condominioId);
+    // La carga masiva crea cuentas de locatario, que en una empresa no existen.
+    if (tipo === 'empresa')
+      throw new BadRequestException(MENSAJE_SOLO_PERSONAL);
     const t = (texto: string) => traducirUnidad(texto, tipo);
     const wb = new ExcelJS.Workbook();
     const hoja = wb.addWorksheet(t('Casas y dueños'));
@@ -320,6 +330,9 @@ export class CasasImportService {
     buffer: Buffer,
     condominioId: number,
   ): Promise<ResultadoImportacion> {
+    if (await esEmpresa(this.dataSource, condominioId)) {
+      throw new BadRequestException(MENSAJE_SOLO_PERSONAL);
+    }
     const filas = await this.leerArchivo(buffer);
     const resultados: ResultadoFila[] = [];
     const vistosRut = new Set<string>();
@@ -430,7 +443,12 @@ export class CasasImportService {
         WHERE UPPER(rut) = UPPER($1) OR LOWER(email) = LOWER($2)`,
       [f.rut, f.email],
     );
-    let cuentaExistente: { id: number; nombre: string; rut: string; email: string } | null = null;
+    let cuentaExistente: {
+      id: number;
+      nombre: string;
+      rut: string;
+      email: string;
+    } | null = null;
     if (existentes.length) {
       const u = existentes[0];
       const mismaPersona =
@@ -449,7 +467,9 @@ export class CasasImportService {
         [u.id, condominioId],
       );
       if (enEste.length) {
-        throw new FilaRepetida('Omitido: el dueño ya está registrado en este condominio');
+        throw new FilaRepetida(
+          'Omitido: el dueño ya está registrado en este condominio',
+        );
       }
       cuentaExistente = u;
     }

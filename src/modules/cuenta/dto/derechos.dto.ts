@@ -30,4 +30,9 @@ export class AceptarPoliticaDto {
 export class MarcarTutorialDto {
   @IsIn(['completado', 'omitido'])
   estado: 'completado' | 'omitido';
+
+  /** Recorrido aparte del principal del rol (hoy solo el del guardia de ronda). */
+  @IsOptional()
+  @IsIn(['ronda'])
+  recorrido?: 'ronda';
 }
