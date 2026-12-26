@@ -66,7 +66,7 @@ export class TurnosService {
     });
     if (guardias.length !== unicos.length) {
       throw new NotFoundException(
-        'Alguno de los guardias de apoyo no existe en este condominio.',
+        'Alguno de los guardias de apoyo no existe en este recinto.',
       );
     }
 

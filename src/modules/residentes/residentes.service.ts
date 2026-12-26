@@ -34,7 +34,7 @@ export class ResidentesService {
     });
     if (!casa)
       throw new BadRequestException(
-        `La casa ${idCasa} no existe en tu condominio`,
+        `La casa ${idCasa} no existe en tu recinto`,
       );
   }
 

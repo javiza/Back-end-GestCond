@@ -20,7 +20,7 @@
 - Aislamiento multi-tenant de absolutamente todos los endpoints, sockets, exportaciones y consultas.
 - Compatibilidad real con lectores QR, cámaras y dispositivos de portería.
 - Disponibilidad y recuperación ante caída de Render/PostgreSQL.
-- Flow, SMTP y WhatsApp en cuentas de producción.
+- Mercado Pago, SMTP y WhatsApp en cuentas de producción.
 - Borrado de copias de seguridad según la política de retención.
 - Cumplimiento legal integral o certificación de seguridad.
 - Builds y suites de pruebas: deben ejecutarse con dependencias instaladas y servicios de prueba.

@@ -33,7 +33,7 @@ export class CasaContactosService {
       [idCasa, condominioId],
     );
     if (!casa.length)
-      throw new NotFoundException('La casa no existe en tu condominio.');
+      throw new NotFoundException('La casa no existe en tu recinto.');
 
     const tipo = await tipoUnidadDe(this.ds, condominioId);
     const [residentes, familiares, designados] = await Promise.all([
@@ -162,7 +162,7 @@ export class CasaContactosService {
       [dto.id_casa, condominioId],
     );
     if (!casa.length)
-      throw new NotFoundException('La casa no existe en tu condominio.');
+      throw new NotFoundException('La casa no existe en tu recinto.');
     if (dto.id_residente) {
       const r = await this.ds.query(
         `SELECT id FROM residentes WHERE id = $1 AND condominio_id = $2 AND id_casa = $3`,
@@ -170,7 +170,7 @@ export class CasaContactosService {
       );
       if (!r.length)
         throw new BadRequestException(
-          'El residente no pertenece a esa casa en tu condominio.',
+          'El residente no pertenece a esa casa en tu recinto.',
         );
     }
     return this.ds.transaction(async (m) => {

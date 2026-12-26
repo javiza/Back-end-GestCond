@@ -188,10 +188,7 @@ export function entregarSesion<T extends { access_token: string }>(
  * Defensa CSRF para la sesión por cookie. Una petición que cambia datos (POST/PUT/PATCH/DELETE) y
  * llega con la cookie de sesión, sin `Authorization`, debe venir de un origen permitido.
  * Las que no traen cookie (login, webhooks, clientes con Bearer) no se tocan.
- * El retorno de Flow queda fuera: llega por POST desde el sitio de Flow, no usa la sesión y el
- * token se verifica contra la API de Flow.
  */
-const RUTAS_DE_TERCEROS = new Set(['/suscripcion/flow/retorno']);
 
 export function protegerCsrf(origenesPermitidos: string[]) {
   const permitidos = new Set(
@@ -201,7 +198,6 @@ export function protegerCsrf(origenesPermitidos: string[]) {
   return (req: Request, res: Response, next: NextFunction) => {
     if (seguros.has(req.method) || req.headers.authorization) return next();
     if (!tokenDeCookie(req)) return next();
-    if (req.method === 'POST' && RUTAS_DE_TERCEROS.has(req.path)) return next();
     let origen = req.headers.origin;
     if (!origen && req.headers.referer) {
       try {

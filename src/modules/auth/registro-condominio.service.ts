@@ -125,7 +125,7 @@ export class RegistroCondominioService {
             );
           } else {
             this.logger.warn(
-              `Plan ${PLAN_REGISTRO} no existe: el condominio quedó sin suscripción.`,
+              `Plan ${PLAN_REGISTRO} no existe: el recinto quedó sin suscripción.`,
             );
           }
 

@@ -36,8 +36,8 @@ const diasGracia = () => {
 
 /**
  * Eliminación de la cuenta por quien administra y paga el servicio.
- *  1. Al confirmar: se cancela la suscripción (no hay más cobros), se elimina el cliente en Flow, el
- *     condominio queda INACTIVO (nadie puede entrar) y se cierran todas las sesiones.
+ *  1. Al confirmar: se cancela la suscripción (no hay más cobros), se detiene el cobro en Mercado Pago, el
+ *     recinto queda INACTIVO (nadie puede entrar) y se cierran todas las sesiones.
  *  2. Pasado el plazo de gracia (ELIMINACION_DIAS_GRACIA, 30 por defecto): se borran los datos del
  *     condominio y se anonimizan las cuentas que no pertenecen a otro condominio.
  * Se conservan solo los registros de cobro y de derechos (obligación legal / evidencia).
@@ -56,7 +56,7 @@ export class EliminacionService {
     const cid = Number(sesion.condominio_id);
     if (sesion.rol !== RolUsuario.ADMINISTRADOR || !cid) {
       throw new ForbiddenException(
-        'Solo el administrador del condominio puede eliminar la cuenta.',
+        'Solo el administrador del recinto puede eliminar la cuenta.',
       );
     }
     const [u] = await this.ds.query(
@@ -70,7 +70,7 @@ export class EliminacionService {
       `SELECT estado, eliminacion_programada_en FROM condominios WHERE id = $1`,
       [cid],
     );
-    if (!c) throw new BadRequestException('Condominio no encontrado.');
+    if (!c) throw new BadRequestException('Recinto no encontrado.');
     if (c.eliminacion_programada_en)
       throw new ConflictException('La eliminación ya fue solicitada.');
 
@@ -187,7 +187,7 @@ export class EliminacionService {
     // 3) El registro del condominio queda anonimizado (lo exigen los cobros conservados).
     await m.query(
       `UPDATE condominios
-          SET nombre = 'Condominio eliminado', slug = 'eliminado-' || id, direccion = NULL,
+          SET nombre = 'Recinto eliminado', slug = 'eliminado-' || id, direccion = NULL,
               contacto_nombre = NULL, contacto_email = NULL, contacto_telefono = NULL,
               configuracion = '{}'::jsonb, eliminado_en = now(), fecha_actualizacion = now()
         WHERE id = $1`,

@@ -64,7 +64,7 @@ export class EmpresasContratistasService {
         });
         if (existente)
           throw new ConflictException(
-            'Ya existe una empresa con ese RUT en este condominio.',
+            'Ya existe una empresa con ese RUT en este recinto.',
           );
       }
 
@@ -87,7 +87,7 @@ export class EmpresasContratistasService {
         throw error;
       if (error?.code === '23505') {
         throw new ConflictException(
-          'Ya existe una empresa con ese RUT en este condominio.',
+          'Ya existe una empresa con ese RUT en este recinto.',
         );
       }
       throw new InternalServerErrorException('No se pudo registrar la empresa');
@@ -108,7 +108,7 @@ export class EmpresasContratistasService {
       });
       if (repetida)
         throw new ConflictException(
-          'Ya existe una empresa con ese RUT en este condominio.',
+          'Ya existe una empresa con ese RUT en este recinto.',
         );
     }
 
@@ -144,7 +144,7 @@ export class EmpresasContratistasService {
         throw error;
       if (error?.code === '23505') {
         throw new ConflictException(
-          'Ya existe una empresa con ese RUT en este condominio.',
+          'Ya existe una empresa con ese RUT en este recinto.',
         );
       }
       throw new InternalServerErrorException(

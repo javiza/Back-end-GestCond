@@ -71,7 +71,7 @@ export function evaluarAcceso(
     bloqueado: true,
     codigo: 'SUSCRIPCION_INACTIVA',
     mensaje:
-      'La suscripción de tu condominio está inactiva. El administrador debe regularizar el pago.',
+      'La suscripción de tu recinto está inactiva. El administrador debe regularizar el pago.',
   };
   switch (f.estado) {
     case 'TRIAL': {

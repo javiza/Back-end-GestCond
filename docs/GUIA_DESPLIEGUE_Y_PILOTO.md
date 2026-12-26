@@ -7,7 +7,7 @@
 - Configurar `CORS_ORIGINS` con el origen exacto del frontend publicado y los orígenes locales/nativos necesarios. Ejemplo actual del frontend Render: `https://control-accesos-ti1b.onrender.com`.
 - `API_PUBLIC_URL` debe apuntar al backend público y `FRONT_URL` al frontend público.
 - Revisar en logs la configuración de cookie `httpOnly`, `Secure` y `SameSite`.
-- Flow, SMTP y WhatsApp deben probarse en sandbox primero; no activar cobros de producción hasta verificar webhooks/retornos e idempotencia.
+- Mercado Pago, SMTP y WhatsApp deben probarse en modo de prueba primero; no activar cobros de producción hasta verificar webhooks/retornos e idempotencia.
 
 ## 2. Despliegue de esta versión
 
@@ -31,7 +31,7 @@
 - Probar administrador, guardia y locatario con cuentas separadas.
 - Probar QR vigente, fuera de horario, vencido, usado, revocado y dos validaciones simultáneas. La confirmación de ingreso debe ser atómica y server-side.
 - Probar contingencia de portería cuando se pierde Internet. El QR no debe aceptarse offline sin validación del servidor; aplicar el protocolo manual del condominio y reconciliar después.
-- Probar cobros Flow sandbox: registro de tarjeta, retorno, rechazo, cobro pendiente, cobro duplicado, cancelación, reactivación y reintentos.
+- Probar cobros de Mercado Pago en modo de prueba: autorización, webhook, rechazo, cobro pendiente, cobro duplicado, cancelación, reactivación y reintentos.
 - Probar recuperación de contraseña, revocación de sesiones y permisos de cada rol.
 - Probar exportación y solicitudes de derechos de datos.
 

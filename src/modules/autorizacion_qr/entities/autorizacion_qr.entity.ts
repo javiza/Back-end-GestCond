@@ -88,7 +88,7 @@ export class AutorizacionQR {
   @ApiPropertyOptional({
     example: 'Casa 23',
     description:
-      'Destino dentro del condominio. Para un locatario sale de su casa.',
+      'Destino dentro del recinto. Para un locatario sale de su casa.',
   })
   @Column({
     name: 'lugar_destino',

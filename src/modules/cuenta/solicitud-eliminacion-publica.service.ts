@@ -93,7 +93,7 @@ export class SolicitudEliminacionPublicaService {
     const enviado = await this.mail.enviarPlataforma({
       para: dto.email,
       asunto: `Verifica tu solicitud de eliminación REGISTERIA #${solicitud.id}`,
-      texto: `Hola ${dto.nombre}:\n\nTu código de verificación es: ${codigo}\n\nVence en 20 minutos. Ingrésalo en la página de eliminación de cuenta de REGISTERIA. Nunca compartas este código.\n\nLa verificación no da de baja la organización. Si eres el único administrador de una o más organizaciones, primero deberás transferir la administración.\n\nSi no solicitaste esta operación, ignora este correo y contacta ${SOPORTE}.`,
+      texto: `Hola ${dto.nombre}:\n\nTu código de verificación es: ${codigo}\n\nVence en 20 minutos. Ingrésalo en la página de eliminación de cuenta de REGISTERIA. Nunca compartas este código.\n\nLa verificación no da de baja el recinto. Si eres el único administrador de uno o más recintos, primero deberás transferir la administración.\n\nSi no solicitaste esta operación, ignora este correo y contacta ${SOPORTE}.`,
     });
     if (!enviado.ok) {
       this.logger.error(
@@ -107,7 +107,7 @@ export class SolicitudEliminacionPublicaService {
     const aviso = await this.mail.enviarPlataforma({
       para: SOPORTE,
       asunto: `REGISTERIA: nueva solicitud de eliminación #${solicitud.id}`,
-      texto: `Se recibió una solicitud individual #${solicitud.id}.\nNombre indicado: ${dto.nombre}\nCorreo a verificar: ${dto.email}\nTipo de cuenta indicado: ${dto.tipo_cuenta}\nOrganización indicada: ${dto.condominio || 'No informada'}\n\nEl titular debe verificar el correo antes de procesarse. No corresponde a la baja de una organización.`,
+      texto: `Se recibió una solicitud individual #${solicitud.id}.\nNombre indicado: ${dto.nombre}\nCorreo a verificar: ${dto.email}\nTipo de cuenta indicado: ${dto.tipo_cuenta}\nRecinto indicado: ${dto.condominio || 'No informada'}\n\nEl titular debe verificar el correo antes de procesarse. No corresponde a la baja de un recinto.`,
     });
     if (!aviso.ok)
       this.logger.warn(
@@ -243,7 +243,7 @@ export class SolicitudEliminacionPublicaService {
       await this.mail.enviarPlataforma({
         para: resultado.email,
         asunto: `REGISTERIA: debes transferir la administración (#${resultado.solicitudId})`,
-        texto: `Verificamos tu correo, pero no podemos eliminar tu cuenta todavía porque eres el único administrador activo de: ${lista}.\n\nDesigna a otro administrador en cada organización y vuelve a ingresar el mismo código mientras siga vigente. Si venció, inicia una nueva solicitud. Esta restricción evita dejar organizaciones sin administración.\n\nSoporte: ${SOPORTE}`,
+        texto: `Verificamos tu correo, pero no podemos eliminar tu cuenta todavía porque eres el único administrador activo de: ${lista}.\n\nDesigna a otro administrador en cada recinto y vuelve a ingresar el mismo código mientras siga vigente. Si venció, inicia una nueva solicitud. Esta restricción evita dejar recintos sin administración.\n\nSoporte: ${SOPORTE}`,
       });
       throw new ConflictException(
         `Identidad verificada. Antes de eliminar la cuenta debes designar otro administrador en: ${lista}. Luego vuelve a verificar la solicitud.`,
@@ -268,7 +268,7 @@ export class SolicitudEliminacionPublicaService {
     const aviso = await this.mail.enviarPlataforma({
       para: resultado.email,
       asunto: `REGISTERIA: cuenta eliminada (#${resultado.solicitudId})`,
-      texto: `Hola ${resultado.nombre || ''}:\n\nTu cuenta REGISTERIA y sus datos personales asociados fueron eliminados o anonimizados. Se revocaron tus sesiones y se eliminaron tus membresías de todas las organizaciones. Los registros operativos que deban mantenerse se conservaron sin los identificadores directos de tu cuenta, según la política de privacidad.\n\nNúmero de solicitud: #${resultado.solicitudId}\nFecha de cierre: ${resultado.evidencia.completada_en}\n\nEsta operación no dio de baja ninguna organización ni eliminó cuentas de otras personas.\n\nREGISTERIA · ${SOPORTE}`,
+      texto: `Hola ${resultado.nombre || ''}:\n\nTu cuenta REGISTERIA y sus datos personales asociados fueron eliminados o anonimizados. Se revocaron tus sesiones y se eliminaron tus membresías de todos los recintos. Los registros operativos que deban mantenerse se conservaron sin los identificadores directos de tu cuenta, según la política de privacidad.\n\nNúmero de solicitud: #${resultado.solicitudId}\nFecha de cierre: ${resultado.evidencia.completada_en}\n\nEsta operación no dio de baja ningún recinto ni eliminó cuentas de otras personas.\n\nREGISTERIA · ${SOPORTE}`,
     });
     if (!aviso.ok)
       this.logger.error(

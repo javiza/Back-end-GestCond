@@ -13,7 +13,7 @@ export class Casa {
   @ApiProperty({
     example: 'Los Lirios 123',
     description:
-      'Dirección de la casa: calle, avenida o pasaje más el número de la vivienda. Es única dentro del condominio.',
+      'Dirección de la casa: calle, avenida o pasaje más el número de la vivienda. Es única dentro del recinto.',
   })
   @Column({ type: 'varchar', length: 150 })
   direccion: string;

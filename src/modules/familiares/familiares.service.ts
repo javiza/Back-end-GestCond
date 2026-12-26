@@ -32,7 +32,7 @@ export class FamiliaresService {
     });
     if (!residente) {
       throw new BadRequestException(
-        `El residente ${idResidente} no existe en tu condominio`,
+        `El residente ${idResidente} no existe en tu recinto`,
       );
     }
   }

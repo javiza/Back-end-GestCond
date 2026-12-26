@@ -224,13 +224,13 @@ export class CasasImportService {
       `Máximo ${MAX_FILAS_IMPORTACION} filas por archivo.`,
       'Columnas: nombre_dueno, rut, email, telefono, direccion_casa y vehiculos_registrados.',
       'Obligatorias: nombre_dueno, rut, email y direccion_casa. telefono y vehiculos_registrados son opcionales.',
-      'direccion_casa es la dirección de la vivienda (calle, avenida o pasaje + número), por ejemplo "Los Lirios 123". No es la dirección del condominio.',
+      'direccion_casa es la dirección de la vivienda (calle, avenida o pasaje + número), por ejemplo "Los Lirios 123". No es la dirección del recinto.',
       'vehiculos_registrados: las patentes de la casa separadas por coma (ej. ABCD12, EFGH34). Quedan registradas a nombre del dueño.',
       'El RUT puede ir con o sin puntos y con guion (12.345.678-5).',
-      'Si ya existe una casa con esa dirección en tu condominio se usa tal cual; si no, se crea.',
+      'Si ya existe una casa con esa dirección en tu recinto se usa tal cual; si no, se crea.',
       'Todas las personas del archivo se registran como DUEÑO de la casa y reciben acceso con rol locatario.',
       'Cada una recibe una contraseña temporal que se muestra una sola vez al terminar la carga.',
-      'Si el dueño (RUT o correo) ya está registrado en este condominio, la fila se omite y no se modifica nada (si es el mismo dueño de otro condominio, se le agrega este); las patentes que ya existen también se omiten.',
+      'Si el dueño (RUT o correo) ya está registrado en este recinto, la fila se omite y no se modifica nada (si es el mismo dueño de otro recinto, se le agrega este); las patentes que ya existen también se omiten.',
       'Las filas con error no se cargan; el resto sí. Puedes corregir las filas con error y subir solo esas.',
     ].forEach((linea) => info.addRow([t(linea)]));
 
@@ -468,7 +468,7 @@ export class CasasImportService {
       );
       if (enEste.length) {
         throw new FilaRepetida(
-          'Omitido: el dueño ya está registrado en este condominio',
+          'Omitido: el dueño ya está registrado en este recinto',
         );
       }
       cuentaExistente = u;

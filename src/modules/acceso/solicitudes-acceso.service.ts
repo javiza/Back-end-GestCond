@@ -123,7 +123,7 @@ export class SolicitudesAccesoService {
       [dto.id_casa, cid],
     );
     if (!casa.length)
-      throw new NotFoundException('La vivienda no existe en tu condominio.');
+      throw new NotFoundException('La vivienda no existe en tu recinto.');
 
     const cfgFila = await this.config.obtener(cid);
     const cfg = AccesoConfigService.aConfig(cfgFila);
@@ -139,7 +139,7 @@ export class SolicitudesAccesoService {
     if (dto.es_emergencia) {
       if (!cfg.emergencia_habilitada)
         throw new ForbiddenException(
-          'Este condominio no tiene habilitado el protocolo de emergencia.',
+          'Este recinto no tiene habilitado el protocolo de emergencia.',
         );
       if (!dto.motivo_emergencia)
         throw new BadRequestException(
@@ -260,7 +260,7 @@ export class SolicitudesAccesoService {
         [dto.id_casa, cid],
       );
       if (!casa.length)
-        throw new NotFoundException('La vivienda no existe en tu condominio.');
+        throw new NotFoundException('La vivienda no existe en tu recinto.');
     }
     const cfgFila = await this.config.obtener(cid);
     const cfg = AccesoConfigService.aConfig(cfgFila);
@@ -617,7 +617,7 @@ export class SolicitudesAccesoService {
       ? await traducirPara(
           this.ds,
           sol.condominio_id,
-          'protocolo del condominio',
+          'protocolo del recinto',
         )
       : '';
     const tipoVisita = await traducirPara(
@@ -815,7 +815,7 @@ export class SolicitudesAccesoService {
     );
     if (idx < 0 || idx > s.paso_actual)
       throw new BadRequestException(
-        'Ese contacto aún no corresponde según el procedimiento del condominio.',
+        'Ese contacto aún no corresponde según el procedimiento del recinto.',
       );
     const { principal, segundo } = await this.contactos.resolver(
       cid,
@@ -931,7 +931,7 @@ export class SolicitudesAccesoService {
       );
     if (accion !== 'EXCEPCION_GUARDIA')
       throw new ForbiddenException(
-        'El procedimiento de este condominio no permite excepciones del guardia.',
+        'El procedimiento de este recinto no permite excepciones del guardia.',
       );
     if (!g.puede_autorizar_excepciones)
       throw new ForbiddenException(
@@ -1200,7 +1200,7 @@ export class SolicitudesAccesoService {
         if (!paso)
           return {
             codigo: 'ESPERAR',
-            texto: 'Aplicando el procedimiento del condominio…',
+            texto: 'Aplicando el procedimiento del recinto…',
           };
         return esPasoWhatsApp(paso)
           ? {

@@ -325,7 +325,7 @@ export class RegistrosIngresosService implements OnModuleInit {
           : false;
         if (!qrOk) {
           throw new ForbiddenException(
-            'Este condominio exige solicitar autorización al responsable de la vivienda antes del ingreso.',
+            'Este recinto exige solicitar autorización al responsable de la vivienda antes del ingreso.',
           );
         }
       }

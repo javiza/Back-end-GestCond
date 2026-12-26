@@ -1,23 +1,16 @@
-# Cobro de la suscripción (14 días gratis + $39.990/mes) con Flow
+# Cobro de la suscripción (14 días gratis + $39.990/mes) con Mercado Pago
 
 ## Flujo
-1. **Registro** (`POST /auth/registro-condominio`, campo `modalidad`: `TRIAL` | `PAGAR_AHORA`). Crea la suscripción en `TRIAL` por 14 días.
-2. **Tarjeta (obligatoria en ambos casos)**: el front lleva al administrador a `/suscripcion`; `POST /suscripcion/tarjeta/inscribir` devuelve la URL de Flow donde ingresa la tarjeta. Los datos de la tarjeta **nunca pasan por este servidor**; solo se guarda marca y últimos 4.
-3. **Retorno** (`POST /suscripcion/flow/retorno`, público): se verifica el token contra la API de Flow.
-   - `TRIAL`: queda gratis y el primer cobro se programa al fin de los 14 días.
-   - `PAGAR_AHORA`: se cobra de inmediato y queda `ACTIVE`.
-4. **Cron cada hora** (`SuscripcionCron`): cobra fines de prueba y renovaciones. Rechazo => `PAST_DUE` con 1 reintento diario; al 4.º rechazo => `SUSPENDED`.
-5. **Sin tarjeta / prueba vencida / suspendida** => las peticiones del condominio responden **402** (`error`: `TARJETA_REQUERIDA`, `TRIAL_VENCIDO` o `SUSCRIPCION_INACTIVA`). Solo quedan libres `/suscripcion/*`, `/auth/me` y `/auth/verify`.
+1. **Registro** (`POST /auth/registro-condominio`): crea la suscripción en `TRIAL` por 14 días.
+2. **Autorización del pago**: `POST /suscripcion/pago/iniciar` devuelve la URL de Mercado Pago donde el cliente autoriza el cobro. Los datos de la tarjeta no pasan por este servidor.
+3. **Avisos y verificación**: Mercado Pago notifica a `POST /suscripcion/mp/webhook`; `POST /suscripcion/verificar` consulta el estado en su API.
+4. **Cron** (`SuscripcionCron`): sincroniza con Mercado Pago, pasa a `PAST_DUE` (periodo de gracia) si no llega el cobro y a `SUSPENDED` al terminar la gracia.
+5. **Cancelación y baja**: se cancela la suscripción en Mercado Pago. Si no se puede, la baja del recinto no continúa.
 
-Condominios anteriores (ACTIVE sin periodo ni tarjeta) quedan **exentos**: no se bloquean ni se cobran.
-Sin `FLOW_API_KEY`/`FLOW_SECRET_KEY` no se exige tarjeta ni se cobra (aviso en el log al arrancar).
+Sin `MP_ACCESS_TOKEN` no se cobra ni se corta a nadie.
 
 ## Puesta en marcha
-1. Cuenta en Flow con el medio de pago **Cargo Automático** habilitado (en sandbox: `https://sandbox.flow.cl`).
-2. Variables en Render (ver `.env.example`): `FLOW_API_KEY`, `FLOW_SECRET_KEY`, `FLOW_BASE_URL` (`https://www.flow.cl/api` en producción), `API_PUBLIC_URL`, `FRONT_URL`.
-3. Desplegar: la migración `1764000000015` corre sola (aditiva) y deja el plan ESENCIAL en 39990 si no tenía precio.
-4. Probar primero en sandbox: registro con prueba, registro con pago inmediato, tarjeta rechazada, y forzar fin de prueba (`UPDATE suscripciones SET proximo_intento_cobro = NOW() WHERE ...`) para ver el cobro.
+Variables en Render (ver `.env.example`): `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `API_PUBLIC_URL`, `FRONT_URL`.
 
 ## Pruebas
-`npx jest src/modules/suscripcion` (lógica + firma Flow). Integración con Postgres real y Flow simulado:
-`INTEGRATION_DB=1 DB_HOST=... DB_USERNAME=... DB_PASSWORD=... DB_DATABASE=... npx jest src/modules/suscripcion`
+`npx jest src/modules/suscripcion`

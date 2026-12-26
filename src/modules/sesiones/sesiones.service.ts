@@ -34,7 +34,7 @@ export class SesionesService {
   private condominioDe(admin: AdminCtx): number {
     if (!admin.condominio_id) {
       throw new ForbiddenException(
-        'Tu usuario no está asociado a un condominio.',
+        'Tu usuario no está asociado a un recinto.',
       );
     }
     return admin.condominio_id;

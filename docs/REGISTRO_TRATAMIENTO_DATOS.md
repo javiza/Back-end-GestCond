@@ -11,7 +11,7 @@ Documento interno de responsabilidad proactiva. Mantenerlo actualizado ante cada
 | Autorizaciones QR y solicitudes de acceso | nombre, RUT, patente | visitas | autorizar ingresos | interés legítimo | encargado | 12 meses (se anonimiza) |
 | Ubicación de guardias (GPS) | coordenadas | guardias | seguridad en ronda, solo si el guardia comparte | consentimiento / contrato laboral | encargado | 24 horas |
 | Comunicaciones (correo, WhatsApp) | contacto, contenido | residentes, visitas | avisos y autorizaciones | contrato / interés legítimo | encargado | 12 meses |
-| Suscripción y cobro | datos del condominio y administrador (la tarjeta se ingresa en Flow) | administradores | cobro | contrato | responsable | plazo tributario |
+| Suscripción y cobro | datos del condominio y administrador (la tarjeta se ingresa en Mercado Pago) | administradores | cobro | contrato | responsable | plazo tributario |
 | Solicitudes de derechos | identidad y detalle de la solicitud | cualquier titular | atender derechos | obligación legal | responsable / encargado | se conservan como evidencia |
 
 ## Encargados y transferencias
@@ -19,7 +19,7 @@ Documento interno de responsabilidad proactiva. Mantenerlo actualizado ante cada
 |---|---|---|---|
 | Render | hosting y base de datos | EE. UU. (verificar región contratada) | contrato de encargo (DPA) + cláusulas tipo |
 | Meta (WhatsApp Cloud API) | mensajería | EE. UU. | términos de datos de Meta + plantilla aprobada |
-| Flow | cobro | Chile | contrato |
+| Mercado Pago | cobro | por confirmar | contrato |
 | Proveedor SMTP | correo | según proveedor | DPA |
 | Almacenamiento de respaldos (cifrados con age) | respaldos | según proveedor | DPA + cifrado antes de subir |
 

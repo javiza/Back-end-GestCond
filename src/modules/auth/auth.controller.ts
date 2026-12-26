@@ -84,7 +84,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Cambiar el condominio de la sesión' })
+  @ApiOperation({ summary: 'Cambiar el recinto de la sesión' })
   async cambiarCondominio(
     @Body() dto: CambiarCondominioDto,
     @Req() req: Request & { user?: any },
@@ -125,9 +125,9 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 600_000 } }) // 5 registros / 10 min por IP
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'Registrar un nuevo condominio y su administrador',
+    summary: 'Registrar un nuevo recinto y su administrador',
     description:
-      'Endpoint público. Crea el condominio (tenant), el usuario administrador, su membresía y una suscripción TRIAL. Devuelve un JWT listo para usar.',
+      'Endpoint público. Crea el recinto (tenant), el usuario administrador, su membresía y una suscripción TRIAL. Devuelve un JWT listo para usar.',
   })
   @ApiResponse({ status: 201, description: 'Condominio registrado' })
   @ApiResponse({ status: 409, description: 'RUT o correo ya registrado' })

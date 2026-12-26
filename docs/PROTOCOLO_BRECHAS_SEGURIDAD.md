@@ -6,7 +6,7 @@ Una **brecha** es cualquier acceso, pérdida, alteración, divulgación o destru
 
 ## 1. Detectar y contener (primeras horas)
 1. Anotar fecha/hora de detección y quién la detectó.
-2. Contener: rotar `JWT_SECRET`, `COMMS_ENCRYPTION_KEY`, contraseña de la BD y tokens (WhatsApp, Flow, SMTP) según corresponda; incrementar `token_version` de los usuarios afectados (cierra sesiones); bloquear el acceso comprometido.
+2. Contener: rotar `JWT_SECRET`, `COMMS_ENCRYPTION_KEY`, contraseña de la BD y tokens (WhatsApp, Mercado Pago, SMTP) según corresponda; incrementar `token_version` de los usuarios afectados (cierra sesiones); bloquear el acceso comprometido.
 3. Preservar evidencia: logs de Render, tabla `auditoria`, `sesiones` (IP/navegador).
 
 ## 2. Evaluar

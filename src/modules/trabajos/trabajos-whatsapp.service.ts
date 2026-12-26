@@ -113,7 +113,7 @@ export class TrabajosWhatsappService {
       const cred = await this.config.credencialesWhatsApp(condominioId);
       if (!cred || cred.condominioId !== condominioId) {
         await this.marcarAviso(id, 'FALLIDO', {
-          error: 'WhatsApp no está activado en la configuración del condominio',
+          error: 'WhatsApp no está activado en la configuración del recinto',
         });
         return;
       }

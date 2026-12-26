@@ -79,7 +79,7 @@ export class CreateRegistroIngresoDto {
 
   @ApiProperty({
     example: 'Casa 23 - Condominio Los Alerces',
-    description: 'Lugar o destino del visitante dentro del condominio',
+    description: 'Lugar o destino del visitante dentro del recinto',
   })
   @IsNotEmpty()
   @IsString()

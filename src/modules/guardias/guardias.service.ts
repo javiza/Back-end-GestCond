@@ -93,7 +93,7 @@ export class GuardiasService {
     // El trigger de integridad multi-tenant rechaza vínculos entre condominios distintos
     if (error?.code === 'P0001' || error?.code === '23503') {
       throw new BadRequestException(
-        'Alguna de las relaciones indicadas no pertenece a tu condominio.',
+        'Alguna de las relaciones indicadas no pertenece a tu recinto.',
       );
     }
     this.logger.error(

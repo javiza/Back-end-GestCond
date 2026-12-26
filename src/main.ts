@@ -85,7 +85,7 @@ async function bootstrap() {
   // === Documentación Swagger ===
   const config = new DocumentBuilder()
     .setTitle('Gestión Condominio Habitacional API')
-    .setDescription('API REST para la administración del condominio.')
+    .setDescription('API REST para la administración del recinto.')
     .setVersion('1.0')
     .addBearerAuth()
     .build();

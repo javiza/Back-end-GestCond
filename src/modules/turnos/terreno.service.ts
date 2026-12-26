@@ -40,7 +40,7 @@ export class TerrenoService {
     );
     if (filas.length !== ids.length) {
       throw new BadRequestException(
-        'Alguno de los guardias elegidos no existe en este condominio.',
+        'Alguno de los guardias elegidos no existe en este recinto.',
       );
     }
   }

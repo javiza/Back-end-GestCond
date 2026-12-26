@@ -34,7 +34,7 @@ export class TerminologiaService {
       `SELECT tipo_unidad, cambios_tipo_unidad FROM condominios WHERE id = $1`,
       [condominioId],
     );
-    if (!rows?.length) throw new NotFoundException('El condominio no existe.');
+    if (!rows?.length) throw new NotFoundException('El recinto no existe.');
     return this.armar(rows[0].tipo_unidad, Number(rows[0].cambios_tipo_unidad));
   }
 

@@ -98,7 +98,7 @@ export class ComunicacionesConfigService {
       return descifrar(valor, `${f.condominio_id}:${campo}`);
     } catch {
       this.logger.error(
-        `No se pudo descifrar ${campo} del condominio ${f.condominio_id}: ¿cambió la clave de cifrado?`,
+        `No se pudo descifrar ${campo} del recinto ${f.condominio_id}: ¿cambió la clave de cifrado?`,
       );
       return null;
     }
@@ -274,7 +274,7 @@ export class ComunicacionesConfigService {
       final.wa_phone_number_id === process.env.WHATSAPP_PHONE_NUMBER_ID
     ) {
       throw new ConflictException(
-        'Ese número es el de la plataforma: no se puede asignar a un condominio.',
+        'Ese número es el de la plataforma: no se puede asignar a un recinto.',
       );
     }
     if (final.wa_activo) {
@@ -299,7 +299,7 @@ export class ComunicacionesConfigService {
     } catch (e: any) {
       if (e?.code === '23505') {
         throw new ConflictException(
-          'Ese número de WhatsApp ya está activo en otro condominio.',
+          'Ese número de WhatsApp ya está activo en otro recinto.',
         );
       }
       throw e;
