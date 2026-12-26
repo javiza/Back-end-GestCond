@@ -6,7 +6,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { DataSource } from 'typeorm';
 import { RegistroCondominioService } from '../auth/registro-condominio.service';
-import { FlowClient } from '../suscripcion/flow.client';
+import { MercadoPagoClient } from '../suscripcion/mercadopago.client';
 import { PurgaDatosService } from '../suscripcion/purga-datos.service';
 import { SuscripcionService } from '../suscripcion/suscripcion.service';
 import { EliminacionService } from './eliminacion.service';
@@ -16,12 +16,9 @@ import { RetencionCron } from './retencion.cron';
 const run = process.env.INTEGRATION_DB === '1' ? describe : describe.skip;
 const CLAVE = 'Passw0rd!x';
 
-class FlowFake extends FlowClient {
+class MpFake extends MercadoPagoClient {
   get configurado() {
-    return true;
-  }
-  async eliminarCliente() {
-    return undefined as any;
+    return false;
   }
 }
 
@@ -47,7 +44,7 @@ run('Borrado de datos y recuperación (integración)', () => {
       ds,
       new JwtService({ secret: 'x'.repeat(40) }),
     );
-    suscripcion = new SuscripcionService(ds, new FlowFake());
+    suscripcion = new SuscripcionService(ds, new MpFake());
   });
   afterAll(async () => {
     await ds.destroy();
@@ -145,8 +142,7 @@ run('Borrado de datos y recuperación (integración)', () => {
   describe('eliminación de la cuenta', () => {
     const sesion = (c: { uid: number; cid: number }) =>
       ({ id: c.uid, condominio_id: c.cid, rol: 'administrador' }) as any;
-    const servicio = () =>
-      new EliminacionService(ds, suscripcion, new FlowFake());
+    const servicio = () => new EliminacionService(ds, suscripcion);
 
     it('rechaza una contraseña incorrecta sin tocar nada', async () => {
       const c = await nuevo();

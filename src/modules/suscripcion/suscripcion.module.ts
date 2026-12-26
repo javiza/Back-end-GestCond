@@ -1,6 +1,7 @@
 import { Logger, Module, OnModuleInit } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
-import { FlowClient } from './flow.client';
+import { ComunicacionesModule } from '../comunicaciones/comunicaciones.module';
+import { MercadoPagoClient } from './mercadopago.client';
 import { PurgaDatosService } from './purga-datos.service';
 import { SuscripcionController } from './suscripcion.controller';
 import { SuscripcionCron } from './suscripcion.cron';
@@ -8,23 +9,24 @@ import { SuscripcionInterceptor } from './suscripcion.interceptor';
 import { SuscripcionService } from './suscripcion.service';
 
 @Module({
+  imports: [ComunicacionesModule],
   controllers: [SuscripcionController],
   providers: [
-    FlowClient,
+    MercadoPagoClient,
     SuscripcionService,
     PurgaDatosService,
     SuscripcionCron,
     { provide: APP_INTERCEPTOR, useClass: SuscripcionInterceptor },
   ],
-  exports: [SuscripcionService, FlowClient],
+  exports: [SuscripcionService],
 })
 export class SuscripcionModule implements OnModuleInit {
-  constructor(private readonly flow: FlowClient) {}
+  constructor(private readonly mp: MercadoPagoClient) {}
 
   onModuleInit() {
-    if (!this.flow.configurado) {
+    if (!this.mp.configurado) {
       new Logger('Suscripcion').warn(
-        'FLOW_API_KEY/FLOW_SECRET_KEY no definidas: NO se exige tarjeta ni se cobra. ' +
+        'MP_ACCESS_TOKEN no definido: NO se cobra ni se corta a nadie. ' +
           'Configúralas en producción para activar los cobros.',
       );
     }

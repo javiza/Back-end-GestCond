@@ -5,32 +5,29 @@ import {
   HttpCode,
   Post,
   Req,
-  Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
-import { IsBoolean, IsOptional } from 'class-validator';
-import type { Response } from 'express';
+import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolUsuario } from '../usuarios/entities/usuarios.entity';
 import { CondominioId } from '../../common/tenant/condominio-id.decorator';
+import { MercadoPagoClient } from './mercadopago.client';
 import { PermitirSinSuscripcion } from './permitir-sin-suscripcion.decorator';
 import { SuscripcionService } from './suscripcion.service';
-
-class InscribirTarjetaDto {
-  @IsOptional()
-  @IsBoolean()
-  pagar_ahora?: boolean;
-}
 
 @ApiTags('Suscripción')
 @Controller('suscripcion')
 @PermitirSinSuscripcion()
 export class SuscripcionController {
-  constructor(private readonly service: SuscripcionService) {}
+  constructor(
+    private readonly service: SuscripcionService,
+    private readonly mp: MercadoPagoClient,
+  ) {}
 
   @Get('estado')
   @ApiBearerAuth()
@@ -50,39 +47,26 @@ export class SuscripcionController {
     return this.service.pagos(condominioId);
   }
 
-  @Post('tarjeta/inscribir')
+  @Post('pago/iniciar')
   @HttpCode(200)
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard, ThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 600_000 } })
   @Roles(RolUsuario.ADMINISTRADOR)
-  @ApiOperation({
-    summary:
-      'Inicia el registro de tarjeta en Flow (devuelve la URL de redirección)',
-  })
-  inscribir(
-    @CondominioId() condominioId: number,
-    @Req() req,
-    @Body() dto: InscribirTarjetaDto,
-  ) {
-    return this.service.iniciarInscripcion(
-      condominioId,
-      req.user.id,
-      dto.pagar_ahora,
-    );
+  @ApiOperation({ summary: 'Devuelve la URL de Mercado Pago para autorizar' })
+  iniciar(@CondominioId() condominioId: number, @Req() req) {
+    return this.service.iniciarPago(condominioId, req.user.id);
   }
 
-  @Post('pagar-ahora')
+  @Post('verificar')
   @HttpCode(200)
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard, ThrottlerGuard)
-  @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  @Throttle({ default: { limit: 20, ttl: 600_000 } })
   @Roles(RolUsuario.ADMINISTRADOR)
-  @ApiOperation({
-    summary: 'Cobra ahora el mes con la tarjeta inscrita y activa el plan',
-  })
-  pagarAhora(@CondominioId() condominioId: number) {
-    return this.service.pagarAhora(condominioId);
+  @ApiOperation({ summary: 'Consulta a Mercado Pago el estado del pago' })
+  verificar(@CondominioId() condominioId: number) {
+    return this.service.verificar(condominioId);
   }
 
   @Post('cancelar')
@@ -107,21 +91,22 @@ export class SuscripcionController {
     return this.service.cancelar(condominioId, false);
   }
 
-  /**
-   * Retorno de Flow (el navegador del usuario llega aquí por POST). Es público: la autenticidad se
-   * comprueba consultando a Flow el token. Luego redirige al front con el resultado.
-   */
-  @Post('flow/retorno')
+  /** Aviso público de Mercado Pago. Solo provoca una consulta a su API. */
+  @Post('mp/webhook')
+  @HttpCode(200)
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @ApiOperation({
-    summary: 'Retorno de Flow tras registrar la tarjeta (público)',
-  })
-  async retorno(@Body('token') token: string, @Res() res: Response) {
-    const resultado = await this.service.confirmarInscripcion(token);
-    res.redirect(
-      303,
-      `${this.service.frontUrl()}/suscripcion?res=${resultado}`,
-    );
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  async webhook(@Req() req: Request) {
+    const cuerpo: any = req.body ?? {};
+    const tipo = String(req.query.type ?? cuerpo.type ?? '');
+    const id = String(req.query['data.id'] ?? cuerpo.data?.id ?? '');
+    if (!id || id.length > 120) return { ok: true };
+    const firma = req.headers['x-signature'] as string | undefined;
+    const requestId = req.headers['x-request-id'] as string | undefined;
+    if (!this.mp.firmaValida(firma, requestId, id)) {
+      throw new UnauthorizedException('Firma no válida.');
+    }
+    await this.service.notificacion(tipo, id);
+    return { ok: true };
   }
 }

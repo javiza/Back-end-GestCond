@@ -3,8 +3,6 @@ import {
   calcularPeriodo,
   evaluarAcceso,
   FilaSuscripcion,
-  MAX_INTENTOS_COBRO,
-  resultadoFallo,
   sumarMes,
 } from './suscripcion.logic';
 
@@ -45,11 +43,24 @@ describe('evaluarAcceso', () => {
     expect(evaluarAcceso(f, ahora).bloqueado).toBe(false);
   });
 
-  it('TRIAL sin tarjeta exige tarjeta (aunque queden días)', () => {
-    const f = base({ proveedor_cliente_id: null, tarjeta_registrada_en: null });
-    const a = evaluarAcceso(f, ahora);
-    expect(a.bloqueado).toBe(true);
-    expect(a.codigo).toBe('TARJETA_REQUERIDA');
+  it('TRIAL sin pago se usa hasta el fin y se corta sin gracia', () => {
+    const sin = { proveedor_cliente_id: null, tarjeta_registrada_en: null };
+    expect(evaluarAcceso(base(sin), ahora).bloqueado).toBe(false);
+    const fin = new Date(ahora.getTime() - 1000);
+    expect(evaluarAcceso(base({ ...sin, fin_trial: fin }), ahora).codigo).toBe(
+      'TRIAL_VENCIDO',
+    );
+  });
+
+  it('PAST_DUE se corta al pasar 5 días', () => {
+    const f = (d: string) =>
+      base({ estado: 'PAST_DUE', periodo_actual_fin: new Date(d) });
+    expect(evaluarAcceso(f('2026-11-23T12:00:00Z'), ahora).bloqueado).toBe(
+      false,
+    );
+    expect(evaluarAcceso(f('2026-11-21T12:00:00Z'), ahora).bloqueado).toBe(
+      true,
+    );
   });
 
   it('TRIAL con tarjeta y días restantes deja usar', () => {
@@ -120,24 +131,6 @@ describe('sumarMes / calcularPeriodo', () => {
   });
 });
 
-describe('resultadoFallo', () => {
-  it('primer rechazo => PAST_DUE y reintento en 1 día', () => {
-    const r = resultadoFallo({ estado: 'ACTIVE', intentos_cobro: 0 }, ahora);
-    expect(r.estado).toBe('PAST_DUE');
-    expect(r.intentos).toBe(1);
-    expect(r.proximoIntento?.getTime()).toBe(ahora.getTime() + 86_400_000);
-  });
-
-  it('al agotar los intentos => SUSPENDED sin más reintentos', () => {
-    const r = resultadoFallo(
-      { estado: 'PAST_DUE', intentos_cobro: MAX_INTENTOS_COBRO - 1 },
-      ahora,
-    );
-    expect(r.estado).toBe('SUSPENDED');
-    expect(r.proximoIntento).toBeNull();
-  });
-});
-
 describe('avisoTermino', () => {
   // 28 nov 2026, 11:00 en Chile (UTC-3)
   const hoy = new Date('2026-11-28T14:00:00Z');
@@ -157,10 +150,22 @@ describe('avisoTermino', () => {
     });
   });
 
-  it('no avisa con 3 días o más, el mismo día ni vencido', () => {
-    expect(prueba('2026-12-01T15:00:00Z')).toBeNull();
-    expect(prueba('2026-11-28T23:00:00Z')).toBeNull();
+  it('avisa a 5 y 3 días, no a 4 ni vencido', () => {
+    expect(prueba('2026-12-03T15:00:00Z')?.dias_restantes).toBe(5);
+    expect(prueba('2026-12-01T15:00:00Z')?.dias_restantes).toBe(3);
+    expect(prueba('2026-12-02T15:00:00Z')).toBeNull();
     expect(prueba('2026-11-27T15:00:00Z')).toBeNull();
+  });
+
+  it('en la gracia cuenta los días hasta el corte', () => {
+    const f = base({
+      estado: 'PAST_DUE',
+      periodo_actual_fin: new Date('2026-11-27T15:00:00Z'),
+    });
+    expect(avisoTermino(f, true, hoy)).toMatchObject({
+      tipo: 'GRACIA',
+      dias_restantes: 4,
+    });
   });
 
   it('cuenta días de calendario en Chile, no en UTC ni bloques de 24 h', () => {
@@ -192,7 +197,7 @@ describe('avisoTermino', () => {
     expect(prueba(fin, { cancelar_al_fin_periodo: true })?.renovacion).toBe(
       'NO_RENUEVA',
     );
-    expect(prueba(fin, { proveedor_cliente_id: null })?.renovacion).toBe(
+    expect(prueba(fin, { tarjeta_registrada_en: null })?.renovacion).toBe(
       'PENDIENTE',
     );
     // sin pasarela configurada no se promete ningún cobro
@@ -206,12 +211,7 @@ describe('avisoTermino', () => {
     expect(
       avisoTermino(base({ estado: 'ACTIVE', fin_trial: null }), true, hoy),
     ).toBeNull();
-    for (const estado of [
-      'PAST_DUE',
-      'SUSPENDED',
-      'CANCELLED',
-      'EXPIRED',
-    ] as const) {
+    for (const estado of ['SUSPENDED', 'CANCELLED', 'EXPIRED'] as const) {
       expect(
         avisoTermino(base({ estado, periodo_actual_fin: fin }), true, hoy),
       ).toBeNull();

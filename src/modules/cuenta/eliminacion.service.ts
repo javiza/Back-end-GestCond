@@ -10,7 +10,6 @@ import * as bcrypt from 'bcryptjs';
 import { DataSource, EntityManager } from 'typeorm';
 import type { UsuarioAutenticado } from '../auth/sesion-validator.service';
 import { RolUsuario } from '../usuarios/entities/usuarios.entity';
-import { FlowClient } from '../suscripcion/flow.client';
 import { SuscripcionService } from '../suscripcion/suscripcion.service';
 import { EliminarCuentaDto } from './dto/eliminar-cuenta.dto';
 
@@ -51,7 +50,6 @@ export class EliminacionService {
   constructor(
     private readonly ds: DataSource,
     private readonly suscripcion: SuscripcionService,
-    private readonly flow: FlowClient,
   ) {}
 
   async solicitar(sesion: UsuarioAutenticado, dto: EliminarCuentaDto) {
@@ -77,7 +75,7 @@ export class EliminacionService {
       throw new ConflictException('La eliminación ya fue solicitada.');
 
     const dias = diasGracia();
-    const clienteFlow = await this.suscripcion.cancelarPorEliminacion(cid);
+    await this.suscripcion.cancelarPorEliminacion(cid);
 
     const [fila] = await this.ds.transaction(async (m) => {
       const r = await m.query(
@@ -101,16 +99,6 @@ export class EliminacionService {
       return r;
     });
 
-    if (clienteFlow && this.flow.configurado) {
-      // El cobro ya está detenido; esto además borra la tarjeta inscrita en la pasarela.
-      await this.flow
-        .eliminarCliente(clienteFlow)
-        .catch((e) =>
-          this.logger.error(
-            `Condominio #${cid}: no se pudo eliminar el cliente en Flow (${e?.message})`,
-          ),
-        );
-    }
     this.logger.warn(
       `Eliminación solicitada: condominio #${cid} por usuario #${sesion.id}; borrado el ${fila?.eliminacion_programada_en}`,
     );

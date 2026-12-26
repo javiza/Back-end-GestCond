@@ -165,10 +165,8 @@ export class RegistroCondominioService {
           modalidad,
           dias_trial: DIAS_TRIAL,
           precio_mensual: precio,
-          // el front debe llevar al administrador a inscribir su tarjeta
-          requiere_tarjeta: !!(
-            process.env.FLOW_API_KEY && process.env.FLOW_SECRET_KEY
-          ),
+          // la prueba no pide medio de pago
+          requiere_tarjeta: false,
         },
       };
     } catch (e: any) {

@@ -7,30 +7,21 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
-import { FlowClient, FlowError, FlowPago } from './flow.client';
+import { MailService } from '../comunicaciones/mail.service';
+import { MercadoPagoClient, MpError, MpFactura } from './mercadopago.client';
 import {
   Acceso,
   avisoTermino,
   calcularPeriodo,
   DIAS_RETENCION_DATOS,
   DIAS_TRIAL,
+  esExenta,
   evaluarAcceso,
   EstadoSuscripcion,
+  fechaCorte,
   FilaSuscripcion,
-  resultadoFallo,
   tieneTarjeta,
 } from './suscripcion.logic';
-
-export type ResultadoRetorno =
-  | 'ok'
-  | 'pago_rechazado'
-  | 'tarjeta_rechazada'
-  | 'error';
-
-export interface ResultadoCobro {
-  estado: 'PAGADO' | 'RECHAZADO' | 'PENDIENTE';
-  mensaje?: string;
-}
 
 /**
  * Las columnas `timestamp` (sin zona) guardan la hora de pared de la sesión de Postgres, mientras que
@@ -48,7 +39,7 @@ const SQL_FILA = `
          ${ms('fin_trial')}, ${ms('periodo_actual_inicio')}, ${ms('periodo_actual_fin')},
          ${ms('proximo_intento_cobro')}, ${ms('tarjeta_registrada_en')},
          s.proveedor_cliente_id, s.tarjeta_marca, s.tarjeta_ultimos4,
-         s.intentos_cobro, s.cancelar_al_fin_periodo,
+         s.intentos_cobro, s.cancelar_al_fin_periodo, s.proveedor_pago,
          p.precio_mensual, p.codigo AS plan_codigo, p.nombre AS plan_nombre
     FROM suscripciones s JOIN planes p ON p.id = s.plan_id`;
 
@@ -79,11 +70,12 @@ export class SuscripcionService {
 
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
-    private readonly flow: FlowClient,
+    private readonly mp: MercadoPagoClient,
+    private readonly mail?: MailService,
   ) {}
 
   get cobrosHabilitados(): boolean {
-    return this.flow.configurado;
+    return this.mp.configurado;
   }
 
   invalidar(condominioId: number) {
@@ -130,9 +122,9 @@ export class SuscripcionService {
     const f = await this.fila(condominioId);
     if (!f) throw new NotFoundException('El condominio no tiene suscripción.');
     // Sin cobros configurados no se bloquea (igual que accesoDe)
-      const acceso: Acceso = this.cobrosHabilitados
-        ? evaluarAcceso(f)
-        : { bloqueado: false };
+    const acceso: Acceso = this.cobrosHabilitados
+      ? evaluarAcceso(f)
+      : { bloqueado: false };
     const ahora = Date.now();
     const diasTrial =
       f.estado === 'TRIAL' && f.fin_trial
@@ -164,7 +156,7 @@ export class SuscripcionService {
       tarjeta: tieneTarjeta(f)
         ? { marca: f.tarjeta_marca, ultimos4: f.tarjeta_ultimos4 }
         : null,
-      requiere_tarjeta: !tieneTarjeta(f) && f.estado !== 'CANCELLED',
+      requiere_tarjeta: !tieneTarjeta(f) && !esExenta(f),
       acceso_bloqueado: acceso.bloqueado,
       codigo_bloqueo: acceso.codigo ?? null,
       mensaje: acceso.mensaje ?? null,
@@ -188,163 +180,215 @@ export class SuscripcionService {
     }));
   }
 
-  // ---------- Inscripción de tarjeta ----------
+  // ---------- Autorización del cobro automático ----------
 
-  /** Crea la inscripción en Flow y devuelve la URL a la que redirigir al navegador. */
-  async iniciarInscripcion(
+  /** Id de la suscripción en Mercado Pago (los ids antiguos de Flow se ignoran). */
+  private idMp(f: FilaSuscripcion): string | null {
+    return (f as any).proveedor_pago === 'MERCADOPAGO'
+      ? f.proveedor_cliente_id
+      : null;
+  }
+
+  /** Crea la suscripción en Mercado Pago y devuelve la URL donde el cliente la autoriza. */
+  async iniciarPago(
     condominioId: number,
     usuarioId: number,
-    pagarAhora?: boolean,
   ): Promise<{ url: string }> {
     if (!this.cobrosHabilitados) {
       throw new ConflictException('La pasarela de pagos no está configurada.');
     }
     let f = await this.fila(condominioId);
     if (!f) throw new NotFoundException('El condominio no tiene suscripción.');
-
-    if (!f.proveedor_cliente_id) {
-      const [u] = await this.dataSource.query(
-        `SELECT nombre, email FROM usuarios WHERE id = $1`,
-        [usuarioId],
-      );
-      try {
-        const c = await this.flow.crearCliente({
-          name: u?.nombre || 'Administrador',
-          email: u?.email,
-          externalId: `cond-${condominioId}`,
-        });
-        // solo escribe si nadie lo hizo antes (doble clic / dos pestañas)
-        await this.dataSource.query(
-          `UPDATE suscripciones
-              SET proveedor_cliente_id = $1, proveedor_pago = 'FLOW', fecha_actualizacion = NOW()
-            WHERE id = $2 AND proveedor_cliente_id IS NULL`,
-          [c.customerId, f.id],
-        );
-      } catch (e) {
-        throw this.errorPasarela(e);
+    const anterior = this.idMp(f);
+    if (anterior) {
+      await this.sincronizar(f.id); // puede que ya la haya autorizado
+      f = (await this.filaPorId(f.id))!;
+      if (tieneTarjeta(f) && (f.estado === 'TRIAL' || f.estado === 'ACTIVE')) {
+        throw new ConflictException('El pago automático ya está activo.');
       }
-      f = (await this.fila(condominioId))!;
     }
-
-    // Manda la última elección: quien vuelve a "prueba gratis" no debe ser cobrado.
-    // Si la petición no trae elección, se respeta la del registro.
-    if (pagarAhora !== undefined && f.estado === 'TRIAL') {
-      await this.dataSource.query(
-        `UPDATE suscripciones SET modalidad_registro = $2 WHERE id = $1`,
-        [f.id, pagarAhora ? 'PAGAR_AHORA' : 'TRIAL'],
-      );
+    const monto = Number(f.precio_mensual);
+    if (!monto || monto <= 0) {
+      throw new ConflictException('El plan no tiene precio definido.');
     }
-
-    const retorno = `${this.apiPublicUrl()}/suscripcion/flow/retorno`;
+    const [u] = await this.dataSource.query(
+      `SELECT email FROM usuarios WHERE id = $1`,
+      [usuarioId],
+    );
+    // Con días ya cubiertos (prueba o periodo pagado) el primer cargo parte al terminar.
+    const cubierto =
+      f.estado === 'TRIAL'
+        ? f.fin_trial
+        : f.estado === 'ACTIVE'
+          ? f.periodo_actual_fin
+          : null;
     try {
-      const r = await this.flow.iniciarRegistroTarjeta(
-        f.proveedor_cliente_id as string,
-        retorno,
-      );
+      if (anterior) await this.mp.cancelar(anterior); // nunca dos cobros a la vez
+      const s = await this.mp.crearSuscripcion({
+        referencia: `REG-${f.id}`,
+        motivo: `Registeria - plan ${f.plan_nombre} mensual`,
+        email: u?.email,
+        monto,
+        inicio: cubierto && cubierto > new Date() ? cubierto : undefined,
+        retorno: `${this.frontUrl()}/suscripcion?res=retorno`,
+      });
       await this.dataSource.query(
-        `INSERT INTO tarjeta_inscripciones (suscripcion_id, condominio_id, token)
-         VALUES ($1,$2,$3)`,
-        [f.id, condominioId, r.token],
+        `UPDATE suscripciones
+            SET proveedor_cliente_id = $2, proveedor_pago = 'MERCADOPAGO',
+                tarjeta_registrada_en = NULL, tarjeta_marca = NULL, tarjeta_ultimos4 = NULL,
+                fecha_actualizacion = NOW()
+          WHERE id = $1`,
+        [f.id, s.id],
       );
-      return { url: r.urlRedireccion };
+      this.invalidar(condominioId);
+      if (!s.init_point) throw new MpError('Respuesta sin init_point');
+      return { url: s.init_point };
     } catch (e) {
       throw this.errorPasarela(e);
     }
   }
 
-  /**
-   * Retorno público de Flow tras inscribir la tarjeta. Nunca se confía en lo que trae la petición:
-   * el token se verifica contra la API de Flow (firmada) y debe existir como inscripción pendiente.
-   */
-  async confirmarInscripcion(token: string): Promise<ResultadoRetorno> {
-    if (!token || typeof token !== 'string' || token.length > 120)
-      return 'error';
-    const [insc] = await this.dataSource.query(
-      `SELECT id, suscripcion_id, condominio_id, estado FROM tarjeta_inscripciones WHERE token = $1`,
-      [token],
-    );
-    if (!insc) return 'error';
-    if (insc.estado === 'OK') return 'ok';
-    if (insc.estado === 'FALLIDA') return 'tarjeta_rechazada';
-
-    let st;
-    try {
-      st = await this.flow.estadoRegistroTarjeta(token);
-    } catch (e) {
-      this.logger.error(`getRegisterStatus falló: ${(e as Error).message}`);
-      return 'error';
-    }
-
-    const f = await this.filaPorId(insc.suscripcion_id);
-    if (!f || st.customerId !== f.proveedor_cliente_id) return 'error';
-
-    if (String(st.status) !== '1') {
-      await this.dataSource.query(
-        `UPDATE tarjeta_inscripciones SET estado='FALLIDA', resuelta_en = NOW() WHERE id = $1`,
-        [insc.id],
-      );
-      return 'tarjeta_rechazada';
-    }
-
-    await this.dataSource.transaction(async (em) => {
-      await em.query(
-        `UPDATE tarjeta_inscripciones SET estado='OK', resuelta_en = NOW() WHERE id = $1`,
-        [insc.id],
-      );
-      // En TRIAL el primer cobro queda programado para el fin de la prueba; en PAST_DUE se reintenta ya.
-      await em.query(
-        `UPDATE suscripciones
-            SET tarjeta_marca = $2, tarjeta_ultimos4 = $3, tarjeta_registrada_en = NOW(),
-                proximo_intento_cobro = CASE
-                    WHEN estado = 'TRIAL'    THEN fin_trial
-                    WHEN estado = 'PAST_DUE' THEN NOW()
-                    ELSE proximo_intento_cobro END,
-                fecha_actualizacion = NOW()
-          WHERE id = $1`,
-        [f.id, st.creditCardType ?? null, st.last4CardDigits ?? null],
-      );
-    });
-    this.invalidar(f.condominio_id);
-
-    const quiereCobro =
-      (f.estado === 'TRIAL' && f.modalidad_registro === 'PAGAR_AHORA') ||
-      (f.estado === 'TRIAL' &&
-        !!f.fin_trial &&
-        new Date(f.fin_trial).getTime() <= Date.now()) ||
-      f.estado === 'SUSPENDED' ||
-      f.estado === 'EXPIRED';
-    if (quiereCobro) {
-      const r = await this.cobrar(f.id, { manual: true });
-      return r.estado === 'PAGADO' ? 'ok' : 'pago_rechazado';
-    }
-    return 'ok';
-  }
-
-  // ---------- Pago inmediato / cancelación ----------
-
-  async pagarAhora(condominioId: number): Promise<ResultadoCobro> {
-    if (!this.cobrosHabilitados) {
-      throw new ConflictException('La pasarela de pagos no está configurada.');
-    }
+  /** El administrador volvió de Mercado Pago o pulsó "Actualizar". */
+  async verificar(condominioId: number) {
     const f = await this.fila(condominioId);
     if (!f) throw new NotFoundException('El condominio no tiene suscripción.');
-    if (!tieneTarjeta(f)) {
-      throw new ConflictException('Primero registra una tarjeta.');
+    try {
+      await this.sincronizar(f.id);
+    } catch (e) {
+      throw this.errorPasarela(e);
     }
-    if (f.estado === 'ACTIVE') {
-      throw new ConflictException('Tu plan ya está activo.');
-    }
-    return this.cobrar(f.id, { manual: true });
+    return this.estado(condominioId);
   }
 
+  // ---------- Sincronización con Mercado Pago ----------
+
+  /** La verdad sobre autorizaciones y cobros siempre se lee desde la API de Mercado Pago. */
+  async sincronizar(suscripcionId: number): Promise<void> {
+    const f = await this.filaPorId(suscripcionId);
+    if (!f) return;
+    const id = this.idMp(f);
+    if (!id || !this.cobrosHabilitados) return;
+
+    const s = await this.mp.obtener(id);
+    const facturas = await this.mp.facturas(id);
+    facturas.sort((a, b) =>
+      String(a.debit_date ?? a.date_created).localeCompare(
+        String(b.debit_date ?? b.date_created),
+      ),
+    );
+    for (const factura of facturas) await this.aplicarFactura(f.id, factura);
+
+    if (s.status === 'authorized') {
+      await this.dataSource.query(
+        `UPDATE suscripciones
+            SET tarjeta_registrada_en = NOW(), tarjeta_marca = 'Mercado Pago',
+                cancelar_al_fin_periodo = FALSE, fecha_actualizacion = NOW()
+          WHERE id = $1 AND tarjeta_registrada_en IS NULL`,
+        [f.id],
+      );
+    } else if (s.status === 'cancelled' || s.status === 'paused') {
+      await this.dataSource.query(
+        `UPDATE suscripciones SET tarjeta_registrada_en = NULL, fecha_actualizacion = NOW()
+          WHERE id = $1`,
+        [f.id],
+      );
+    }
+    this.invalidar(f.condominio_id);
+  }
+
+  private async aplicarFactura(suscripcionId: number, factura: MpFactura) {
+    const estado = factura.payment?.status;
+    const ref = factura.payment?.id;
+    if (!ref || (estado !== 'approved' && estado !== 'rejected')) return;
+
+    await this.dataSource.transaction(async (em) => {
+      // bloquea la fila: el webhook y el cron pueden llegar a la vez
+      await em.query(`SELECT 1 FROM suscripciones WHERE id = $1 FOR UPDATE`, [
+        suscripcionId,
+      ]);
+      const f = (await this.filaPorId(suscripcionId, em))!;
+      const [pago] = await em.query(
+        `SELECT id, estado FROM pagos WHERE proveedor = 'MERCADOPAGO' AND referencia_externa = $1`,
+        [String(ref)],
+      );
+      if (pago && (pago.estado === 'PAGADO' || estado === 'rejected')) return;
+
+      const monto = Number(factura.transaction_amount);
+      const aprobado = estado === 'approved';
+      const { desde, hasta } = calcularPeriodo(f);
+      if (pago) {
+        await em.query(
+          `UPDATE pagos SET estado = 'PAGADO', fecha_pago = NOW() WHERE id = $1`,
+          [pago.id],
+        );
+      } else {
+        await em.query(
+          `INSERT INTO pagos (suscripcion_id, condominio_id, monto, moneda, estado, periodo_desde,
+                              periodo_hasta, proveedor, referencia_externa, fecha_pago)
+           VALUES ($1,$2,$3,'CLP',$4::text,$5,$6,'MERCADOPAGO',$7,
+                   CASE WHEN $4::text = 'PAGADO' THEN NOW() END)`,
+          [
+            f.id,
+            f.condominio_id,
+            monto,
+            aprobado ? 'PAGADO' : 'FALLIDO',
+            desde,
+            hasta,
+            String(ref),
+          ],
+        );
+      }
+      if (!aprobado) {
+        await this.evento(em, f, f.estado, 'Cobro rechazado');
+        return;
+      }
+      await em.query(
+        `UPDATE suscripciones
+            SET estado = 'ACTIVE', periodo_actual_inicio = ${ts(2)}, periodo_actual_fin = ${ts(3)},
+                proximo_intento_cobro = ${ts(3)}, intentos_cobro = 0, cancelada_en = NULL,
+                acceso_cortado_en = NULL, fecha_actualizacion = NOW()
+          WHERE id = $1`,
+        [f.id, desde.toISOString(), hasta.toISOString()],
+      );
+      await this.evento(em, f, 'ACTIVE', `Pago recibido (Mercado Pago ${ref})`);
+    });
+  }
+
+  /** Aviso de Mercado Pago: solo dice qué revisar; los datos se consultan a la API. */
+  async notificacion(tipo: string, dataId: string): Promise<void> {
+    let preapproval: string | undefined;
+    if (tipo === 'subscription_preapproval') preapproval = dataId;
+    else if (tipo === 'subscription_authorized_payment') {
+      preapproval = (await this.mp.factura(dataId)).preapproval_id;
+    }
+    if (!preapproval) return;
+    const [r] = await this.dataSource.query(
+      `SELECT id FROM suscripciones
+        WHERE proveedor_pago = 'MERCADOPAGO' AND proveedor_cliente_id = $1`,
+      [preapproval],
+    );
+    if (r) await this.sincronizar(r.id);
+  }
+
+  // ---------- Cancelación ----------
+
   /**
-   * Baja definitiva por eliminación de la cuenta: cierra la suscripción y detiene todo cobro.
-   * Devuelve el id de cliente en Flow (si lo hay) para que se elimine en la pasarela.
+   * Baja por eliminación de la cuenta. Primero detiene el cobro en Mercado Pago: si no se puede,
+   * falla y la cuenta no se elimina (seguiría cobrando).
    */
-  async cancelarPorEliminacion(condominioId: number): Promise<string | null> {
+  async cancelarPorEliminacion(condominioId: number): Promise<void> {
     const f = await this.fila(condominioId);
-    if (!f || !['TRIAL', 'ACTIVE', 'PAST_DUE', 'SUSPENDED'].includes(f.estado))
-      return f?.proveedor_cliente_id ?? null;
+    if (!f) return;
+    const id = this.idMp(f);
+    if (id && this.cobrosHabilitados) {
+      try {
+        await this.mp.cancelar(id);
+      } catch (e) {
+        throw this.errorPasarela(e);
+      }
+    }
+    if (!['TRIAL', 'ACTIVE', 'PAST_DUE', 'SUSPENDED'].includes(f.estado))
+      return;
     await this.dataSource.transaction(async (em) => {
       await em.query(
         `UPDATE suscripciones
@@ -361,240 +405,38 @@ export class SuscripcionService {
       );
     });
     this.invalidar(condominioId);
-    return f.proveedor_cliente_id ?? null;
   }
 
   async cancelar(condominioId: number, cancelar: boolean) {
-    const f = await this.fila(condominioId);
+    let f = await this.fila(condominioId);
     if (!f) throw new NotFoundException('El condominio no tiene suscripción.');
     if (!['TRIAL', 'ACTIVE', 'PAST_DUE'].includes(f.estado)) {
       throw new BadRequestException('La suscripción no está vigente.');
     }
+    const id = this.idMp(f);
+    if (!cancelar && id) {
+      throw new ConflictException(
+        'El cobro se canceló en Mercado Pago. Para reactivarlo, autoriza el pago nuevamente.',
+      );
+    }
+    if (cancelar && id && this.cobrosHabilitados) {
+      try {
+        await this.sincronizar(f.id);
+        await this.mp.cancelar(id);
+      } catch (e) {
+        throw this.errorPasarela(e);
+      }
+    }
+    f = (await this.filaPorId(f.id))!;
     await this.dataSource.query(
-      `UPDATE suscripciones SET cancelar_al_fin_periodo = $2, fecha_actualizacion = NOW() WHERE id = $1`,
+      `UPDATE suscripciones
+          SET cancelar_al_fin_periodo = $2, fecha_actualizacion = NOW(),
+              tarjeta_registrada_en = CASE WHEN $2::boolean THEN NULL ELSE tarjeta_registrada_en END
+        WHERE id = $1`,
       [f.id, cancelar],
     );
     this.invalidar(condominioId);
     return this.estado(condominioId);
-  }
-
-  // ---------- Cobro (núcleo) ----------
-
-  /**
-   * Intenta cobrar una suscripción con la tarjeta inscrita.
-   *  - Antes de crear un cobro nuevo concilia los PENDIENTES contra Flow: si una respuesta se perdió
-   *    (timeout), el cobro igual se registra y NO se cobra dos veces.
-   *  - commerceOrder único por (suscripción, ciclo, intento) + índice único en pagos.
-   *  - manual=true (el administrador pulsó "Pagar ahora"): un rechazo no empeora el estado.
-   */
-  async cobrar(
-    suscripcionId: number,
-    opts: { manual?: boolean } = {},
-  ): Promise<ResultadoCobro> {
-    let f = await this.filaPorId(suscripcionId);
-    if (!f) throw new NotFoundException('Suscripción no encontrada.');
-
-    // 1) conciliar pendientes
-    const previo = await this.conciliarPendientes(f, !!opts.manual);
-    if (previo) return previo;
-    f = (await this.filaPorId(suscripcionId))!;
-    // otra petición pudo activar el plan mientras esta esperaba
-    if (opts.manual && f.estado === 'ACTIVE') return { estado: 'PAGADO' };
-
-    // 2) cobro nuevo
-    const [{ n }] = await this.dataSource.query(
-      `SELECT COUNT(*)::int AS n FROM pagos WHERE suscripcion_id = $1 AND estado = 'PAGADO'`,
-      [suscripcionId],
-    );
-    const orden = `SENTRI-S${f.id}-C${n + 1}-I${f.intentos_cobro + 1}-${Date.now().toString(36)}`;
-    const monto = Number(f.precio_mensual);
-    if (!monto || monto <= 0) {
-      throw new ConflictException('El plan no tiene precio definido.');
-    }
-    const { desde, hasta } = calcularPeriodo(f);
-
-    let pagoId: number;
-    try {
-      const [p] = await this.dataSource.query(
-        `INSERT INTO pagos (suscripcion_id, condominio_id, monto, moneda, estado, periodo_desde,
-                            periodo_hasta, proveedor, referencia_externa)
-         VALUES ($1,$2,$3,'CLP','PENDIENTE',$4,$5,'FLOW',$6) RETURNING id`,
-        [f.id, f.condominio_id, monto, desde, hasta, orden],
-      );
-      pagoId = p.id;
-    } catch (e: any) {
-      if (e?.code === '23505') return { estado: 'PENDIENTE' };
-      throw e;
-    }
-
-    // Ya con el cobro reservado, se comprueba que nadie haya pagado este periodo entretanto
-    const actual = (await this.filaPorId(suscripcionId))!;
-    if (
-      actual.periodo_actual_fin?.getTime?.() !==
-      f.periodo_actual_fin?.getTime?.()
-    ) {
-      await this.marcarPago(pagoId, 'ANULADO');
-      return { estado: 'PAGADO' };
-    }
-
-    let r: FlowPago;
-    try {
-      r = await this.flow.cobrar({
-        customerId: f.proveedor_cliente_id as string,
-        amount: monto,
-        subject: `Registeria - suscripción mensual (${f.plan_nombre})`,
-        commerceOrder: orden,
-        optionals: { condominio_id: f.condominio_id },
-      });
-    } catch (e) {
-      if (e instanceof FlowError && e.http) {
-        // Flow respondió con error de negocio (sin tarjeta, monto, etc.): no hubo cargo
-        await this.marcarPago(pagoId, 'FALLIDO');
-        await this.registrarFallo(f, !!opts.manual, (e as Error).message);
-        return { estado: 'RECHAZADO', mensaje: (e as Error).message };
-      }
-      // sin respuesta: queda PENDIENTE y se concilia en el próximo intento
-      this.logger.warn(
-        `Cobro ${orden} sin respuesta; queda pendiente de conciliar.`,
-      );
-      return {
-        estado: 'PENDIENTE',
-        mensaje: 'No hubo respuesta de la pasarela.',
-      };
-    }
-
-    if (r.status === 1) {
-      await this.aplicarPagoExitoso(f, pagoId, r, !!opts.manual);
-      return { estado: 'PAGADO' };
-    }
-    if (r.status === 2 || r.status === 4) {
-      await this.marcarPago(pagoId, 'FALLIDO');
-      await this.registrarFallo(
-        f,
-        !!opts.manual,
-        'Pago rechazado por el emisor',
-      );
-      return { estado: 'RECHAZADO', mensaje: 'La tarjeta fue rechazada.' };
-    }
-    return { estado: 'PENDIENTE' };
-  }
-
-  /**
-   * Resuelve contra Flow los cobros que quedaron sin respuesta. Devuelve un resultado si alguno
-   * resultó pagado o sigue en proceso; null si no queda nada pendiente.
-   */
-  private async conciliarPendientes(
-    f: FilaSuscripcion,
-    manual: boolean,
-  ): Promise<ResultadoCobro | null> {
-    const pendientes = await this.dataSource.query(
-      `SELECT id, referencia_externa, creado_hace_min FROM (
-         SELECT id, referencia_externa,
-                EXTRACT(EPOCH FROM (NOW() - fecha_creacion))/60 AS creado_hace_min
-           FROM pagos WHERE suscripcion_id = $1 AND estado = 'PENDIENTE' AND proveedor = 'FLOW'
-       ) t`,
-      [f.id],
-    );
-    for (const p of pendientes) {
-      try {
-        const st = await this.flow.estadoPagoPorOrden(p.referencia_externa);
-        if (st.status === 1) {
-          await this.aplicarPagoExitoso(f, p.id, st, manual);
-          return { estado: 'PAGADO' };
-        }
-        if (st.status === 2 || st.status === 4) {
-          await this.marcarPago(p.id, 'FALLIDO');
-        } else {
-          return { estado: 'PENDIENTE', mensaje: 'Hay un cobro en proceso.' };
-        }
-      } catch (e) {
-        if (
-          e instanceof FlowError &&
-          e.http &&
-          Number(p.creado_hace_min) > 10
-        ) {
-          await this.marcarPago(p.id, 'ANULADO'); // Flow no conoce la orden: nunca se cobró
-        } else {
-          return { estado: 'PENDIENTE', mensaje: 'Hay un cobro en proceso.' };
-        }
-      }
-    }
-    return null;
-  }
-
-  private async marcarPago(id: number, estado: 'FALLIDO' | 'ANULADO') {
-    await this.dataSource.query(
-      `UPDATE pagos SET estado = $2 WHERE id = $1 AND estado = 'PENDIENTE'`,
-      [id, estado],
-    );
-  }
-
-  private async aplicarPagoExitoso(
-    f: FilaSuscripcion,
-    pagoId: number,
-    st: FlowPago,
-    manual: boolean,
-  ) {
-    const { desde, hasta } = calcularPeriodo(f);
-    await this.dataSource.transaction(async (em) => {
-      const upd = await em.query(
-        `UPDATE pagos SET estado = 'PAGADO', fecha_pago = NOW(),
-                          periodo_desde = $2, periodo_hasta = $3
-          WHERE id = $1 AND estado <> 'PAGADO' RETURNING id`,
-        [pagoId, desde, hasta],
-      );
-      if (!upd.length) return; // ya aplicado (conciliación repetida)
-      await em.query(
-        `UPDATE suscripciones
-            SET estado = 'ACTIVE', periodo_actual_inicio = ${ts(2)}, periodo_actual_fin = ${ts(3)},
-                proximo_intento_cobro = ${ts(3)}, intentos_cobro = 0, fecha_actualizacion = NOW(),
-                acceso_cortado_en = NULL,
-                -- pagar por decisión propia anula una cancelación anterior
-                cancelar_al_fin_periodo = cancelar_al_fin_periodo AND NOT $4::boolean
-          WHERE id = $1`,
-        [f.id, desde.toISOString(), hasta.toISOString(), manual],
-      );
-      await this.evento(
-        em,
-        f,
-        'ACTIVE',
-        `Pago recibido (orden Flow ${st.flowOrder})`,
-      );
-    });
-    this.invalidar(f.condominio_id);
-  }
-
-  private async registrarFallo(
-    f: FilaSuscripcion,
-    manual: boolean,
-    motivo: string,
-  ) {
-    if (manual) return; // el admin pulsó "Pagar ahora": no empeora el estado
-    const r = resultadoFallo(f);
-    await this.dataSource.transaction(async (em) => {
-      await em.query(
-        `UPDATE suscripciones
-            SET estado = $2, intentos_cobro = $3, proximo_intento_cobro = ${ts(4)}, fecha_actualizacion = NOW(),
-                -- al suspenderse se corta el acceso y empieza a correr el plazo de retención de datos
-                acceso_cortado_en = CASE WHEN $5::boolean THEN COALESCE(acceso_cortado_en, NOW())
-                                         ELSE acceso_cortado_en END
-          WHERE id = $1`,
-        [
-          f.id,
-          r.estado,
-          r.intentos,
-          r.proximoIntento?.toISOString() ?? null,
-          r.estado === 'SUSPENDED',
-        ],
-      );
-      await this.evento(
-        em,
-        f,
-        r.estado,
-        `Cobro rechazado (intento ${r.intentos}): ${motivo}`,
-      );
-    });
-    this.invalidar(f.condominio_id);
   }
 
   private async evento(
@@ -612,25 +454,15 @@ export class SuscripcionService {
 
   // ---------- Cron ----------
 
-  /** Procesa las suscripciones con cobro/vencimiento pendiente. Seguro con varias instancias. */
-  async procesarVencimientos(limite = 50): Promise<number> {
+  /** Sincroniza cobros, corta pruebas y planes vencidos y avisa al administrador. */
+  async procesarVencimientos(): Promise<number> {
     if (!this.cobrosHabilitados) return 0;
-    const due = await this.dataSource.query(
+    const filas = await this.dataSource.query(
       `SELECT id FROM suscripciones
-        WHERE proximo_intento_cobro IS NOT NULL AND proximo_intento_cobro <= NOW()
-          AND estado IN ('TRIAL','ACTIVE','PAST_DUE')
-        ORDER BY proximo_intento_cobro LIMIT $1`,
-      [limite],
+        WHERE estado IN ('TRIAL','ACTIVE','PAST_DUE') ORDER BY id`,
     );
     let procesadas = 0;
-    for (const { id } of due) {
-      // "reclamo": solo una instancia gana; si el proceso muere, se reintenta en 30 min
-      const claim = await this.dataSource.query(
-        `UPDATE suscripciones SET proximo_intento_cobro = NOW() + INTERVAL '30 minutes'
-          WHERE id = $1 AND proximo_intento_cobro <= NOW() RETURNING id`,
-        [id],
-      );
-      if (!claim.length) continue;
+    for (const { id } of filas) {
       try {
         await this.procesarUna(id);
         procesadas++;
@@ -642,43 +474,106 @@ export class SuscripcionService {
   }
 
   private async procesarUna(id: number) {
-    const f = await this.filaPorId(id);
-    if (!f) return;
+    let sinVerificar = false;
+    try {
+      await this.sincronizar(id);
+    } catch (e) {
+      sinVerificar = true;
+      this.logger.warn(
+        `Suscripción ${id} sin verificar: ${(e as Error).message}`,
+      );
+    }
+    let f = await this.filaPorId(id);
+    if (!f || esExenta(f)) return;
+    const ahora = new Date();
 
-    const cerrar = async (estado: EstadoSuscripcion, motivo: string) => {
+    const cambiar = async (estado: EstadoSuscripcion, motivo: string) => {
+      const corta = estado !== 'PAST_DUE';
+      const fila = f!;
       await this.dataSource.transaction(async (em) => {
         await em.query(
           `UPDATE suscripciones
-              SET estado = $2, proximo_intento_cobro = NULL, cancelada_en = NOW(),
-                  acceso_cortado_en = COALESCE(acceso_cortado_en, NOW()),
-                  fecha_actualizacion = NOW()
+              SET estado = $2::text, fecha_actualizacion = NOW(),
+                  periodo_actual_fin = CASE WHEN estado = 'TRIAL' AND $2::text = 'PAST_DUE'
+                                            THEN fin_trial ELSE periodo_actual_fin END,
+                  proximo_intento_cobro = CASE WHEN $3::boolean THEN NULL ELSE proximo_intento_cobro END,
+                  acceso_cortado_en = CASE WHEN $3::boolean THEN COALESCE(acceso_cortado_en, NOW())
+                                           ELSE acceso_cortado_en END
             WHERE id = $1`,
-          [f.id, estado],
+          [fila.id, estado, corta],
         );
-        await this.evento(em, f, estado, motivo);
+        await this.evento(em, fila, estado, motivo);
       });
-      this.invalidar(f.condominio_id);
+      this.invalidar(fila.condominio_id);
     };
 
-    if (f.estado === 'TRIAL') {
+    const vencido = (d: Date | null) => !!d && new Date(d) <= ahora;
+
+    if (f.estado === 'TRIAL' && vencido(f.fin_trial)) {
+      // sin pago autorizado: corte definitivo, sin gracia
+      if (tieneTarjeta(f))
+        await cambiar('PAST_DUE', 'Esperando el primer cobro');
+      else await cambiar('EXPIRED', 'Prueba terminada sin pago');
+    } else if (f.estado === 'ACTIVE' && vencido(f.periodo_actual_fin)) {
       if (f.cancelar_al_fin_periodo)
-        return cerrar('EXPIRED', 'Prueba cancelada por el administrador');
-      if (!tieneTarjeta(f))
-        return cerrar('EXPIRED', 'Prueba terminada sin tarjeta');
+        await cambiar('CANCELLED', 'Cancelada al fin del periodo');
+      else
+        await cambiar('PAST_DUE', 'No ha llegado el cobro: periodo de gracia');
+    } else if (f.estado === 'PAST_DUE') {
+      if (f.cancelar_al_fin_periodo) {
+        await cambiar('CANCELLED', 'Cancelada por el administrador');
+      } else if (vencido(fechaCorte(f)) && !sinVerificar) {
+        // detiene Mercado Pago antes de suspender: sin servicio no se cobra
+        const mpId = this.idMp(f);
+        if (mpId) await this.mp.cancelar(mpId);
+        await this.dataSource.query(
+          `UPDATE suscripciones SET tarjeta_registrada_en = NULL WHERE id = $1`,
+          [f.id],
+        );
+        await cambiar('SUSPENDED', 'Terminó el periodo de gracia sin pago');
+      }
     }
-    // También con pago atrasado: quien canceló no recibe nuevos cobros.
-    if (
-      (f.estado === 'ACTIVE' || f.estado === 'PAST_DUE') &&
-      f.cancelar_al_fin_periodo
-    ) {
-      // un cobro anterior sin respuesta pudo haberse pagado: se resuelve antes de cerrar
-      if (await this.conciliarPendientes(f, false)) return;
-      return cerrar(
-        'CANCELLED',
-        'Cancelada por el administrador al fin del periodo',
-      );
+
+    f = (await this.filaPorId(id))!;
+    await this.avisarPorCorreo(f);
+  }
+
+  /** Un correo por cada aviso (días antes del corte y cada día de gracia). */
+  private async avisarPorCorreo(f: FilaSuscripcion) {
+    if (!this.mail) return;
+    const a = avisoTermino(f, true);
+    // con cobro automático activo no hay corte que avisar
+    if (!a || a.renovacion === 'AUTOMATICA') return;
+    const marca = `AVISO:${a.clave}`;
+    const ya = await this.dataSource.query(
+      `SELECT 1 FROM suscripcion_eventos WHERE suscripcion_id = $1 AND motivo = $2`,
+      [f.id, marca],
+    );
+    if (ya.length) return;
+    const admins = await this.dataSource.query(
+      `SELECT u.email FROM usuarios u
+         JOIN usuario_condominio uc ON uc.usuario_id = u.id
+        WHERE uc.condominio_id = $1 AND uc.activo AND u.activo AND u.rol::text = 'administrador'`,
+      [f.condominio_id],
+    );
+    const cuando =
+      a.dias_restantes === 0
+        ? 'hoy'
+        : a.dias_restantes === 1
+          ? 'mañana'
+          : `en ${a.dias_restantes} días`;
+    let enviado = false;
+    for (const { email } of admins) {
+      const r = await this.mail.enviarPlataforma({
+        para: email,
+        asunto: `Registeria: el servicio se corta ${cuando}`,
+        texto:
+          `El acceso de tu condominio a Registeria se corta ${cuando}.\n` +
+          `Para continuar, activa el pago en ${this.frontUrl()}/suscripcion`,
+      });
+      enviado = enviado || r.ok;
     }
-    await this.cobrar(f.id);
+    if (enviado) await this.evento(this.dataSource.manager, f, f.estado, marca);
   }
 
   /**
@@ -721,8 +616,8 @@ export class SuscripcionService {
   }
 
   private errorPasarela(e: unknown): Error {
-    if (e instanceof FlowError) {
-      this.logger.error(`Flow: ${e.message} (${e.codigo ?? e.http ?? '-'})`);
+    if (e instanceof MpError) {
+      this.logger.error(`Mercado Pago: ${e.message} (${e.http ?? '-'})`);
       return new ConflictException(
         'No se pudo contactar la pasarela de pagos. Intenta nuevamente en unos minutos.',
       );
