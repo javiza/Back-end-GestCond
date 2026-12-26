@@ -101,6 +101,8 @@ export class FlowClient {
     try {
       json = JSON.parse(texto);
     } catch {
+        this.logger.error(`Flow ${ruta}: url final ${res.url} | respuesta: ${texto.slice(0, 300)}`);
+
       throw new FlowError(
         `Respuesta inválida de Flow (HTTP ${res.status}).`,
         undefined,

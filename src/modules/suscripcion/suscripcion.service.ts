@@ -129,7 +129,10 @@ export class SuscripcionService {
   async estado(condominioId: number) {
     const f = await this.fila(condominioId);
     if (!f) throw new NotFoundException('El condominio no tiene suscripción.');
-    const acceso = evaluarAcceso(f);
+    // Sin cobros configurados no se bloquea (igual que accesoDe)
+      const acceso: Acceso = this.cobrosHabilitados
+        ? evaluarAcceso(f)
+        : { bloqueado: false };
     const ahora = Date.now();
     const diasTrial =
       f.estado === 'TRIAL' && f.fin_trial
