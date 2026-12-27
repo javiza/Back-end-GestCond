@@ -100,7 +100,7 @@ async function ejecutarMigraciones(log: Logger): Promise<void> {
     if (vacia && !permitirBootstrap) {
       throw new Error(
         'La base de datos está vacía (no existe la tabla usuarios). Restaura primero el respaldo ' +
-          'de SENTRI (scripts/db-restore.sh). Para inicializar una instalación NUEVA sin datos ' +
+          'de REGISTERIA (scripts/db-restore.sh). Para inicializar una instalación NUEVA sin datos ' +
           'define BOOTSTRAP_EMPTY_DB=true (en producción está desactivado a propósito).',
       );
     }

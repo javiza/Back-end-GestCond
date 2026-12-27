@@ -20,12 +20,12 @@ HA=$(node -e "console.log(require('bcryptjs').hashSync(process.env.SEED_ADMIN_PA
 HG=$(node -e "console.log(require('bcryptjs').hashSync(process.env.SEED_GUARDIA_PASSWORD,10))")
 psql -v ON_ERROR_STOP=1 -q -d "$DB_DATABASE" <<SQL
 INSERT INTO usuarios (nombre, rut, email, password, rol) VALUES
- ('Admin Prueba','11111111-1','admin@sentri.local','$HA','administrador'),
- ('Guardia Prueba','22222222-2','guardia@sentri.local','$HG','guardia'),
- ('Locatario Prueba','33333333-3','locatario@sentri.local','$HG','locatario');
+ ('Admin Prueba','11111111-1','admin@registeria.local','$HA','administrador'),
+ ('Guardia Prueba','22222222-2','guardia@registeria.local','$HG','guardia'),
+ ('Locatario Prueba','33333333-3','locatario@registeria.local','$HG','locatario');
 INSERT INTO guardias (nombre, rut, id_usuario) VALUES ('Guardia Prueba','22222222-2',
- (SELECT id FROM usuarios WHERE email='guardia@sentri.local'));
+ (SELECT id FROM usuarios WHERE email='guardia@registeria.local'));
 SQL
 psql -q -d "$DB_DATABASE" -f scripts/verify-migration.sql | grep -E "^\s+[0-9]+ \||rows|count" | head -12
 echo
-echo "Listo. Usuarios: admin@sentri.local ($SEED_ADMIN_PASSWORD) · guardia@sentri.local y locatario@sentri.local ($SEED_GUARDIA_PASSWORD)"
+echo "Listo. Usuarios: admin@registeria.local ($SEED_ADMIN_PASSWORD) · guardia@registeria.local y locatario@registeria.local ($SEED_GUARDIA_PASSWORD)"

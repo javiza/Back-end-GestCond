@@ -31,8 +31,8 @@ interface FilaTrabajo {
 }
 
 /**
- * Avisos de trabajos por WhatsApp SIN plantillas (sin costo):
- *  - Meta solo cobra los mensajes de plantilla. El texto libre y las listas son gratis, pero solo se
+ * Avisos de trabajos por WhatsApp sin plantillas:
+ *  - Meta cobra el texto libre y las listas sobre 1.000 mensajes mensuales por número, y solo se
  *    pueden enviar durante las 24 h siguientes a un mensaje del trabajador.
  *  - Si la ventana está cerrada el aviso queda PENDIENTE y se entrega solo cuando el trabajador
  *    escribe cualquier mensaje al número del condominio (el panel muestra un enlace para pedírselo).
@@ -113,7 +113,7 @@ export class TrabajosWhatsappService {
       const cred = await this.config.credencialesWhatsApp(condominioId);
       if (!cred || cred.condominioId !== condominioId) {
         await this.marcarAviso(id, 'FALLIDO', {
-          error: 'WhatsApp no está activado en la configuración del recinto',
+          error: 'WhatsApp no está activado en la configuración de la comunidad',
         });
         return;
       }
@@ -238,6 +238,14 @@ export class TrabajosWhatsappService {
   ) {
     const [, token, estado] = respuesta.split('|');
     if (!token || !ETIQUETA[estado]) return;
+    // Meta puede reenviar el mismo evento: si ese estado ya está registrado, no se borra la observación
+    const repetido: unknown[] = await this.ds.query(
+      `SELECT 1 FROM trabajos
+        WHERE token = $1 AND condominio_id = $2 AND id_personal_interno = ANY($3::int[])
+          AND estado = $4`,
+      [token, condominioId, personalIds, estado],
+    );
+    if (repetido?.length) return;
     const r: { id: number; trabajo_realizado: string }[] = await this.ds.query(
       `UPDATE trabajos
           SET estado = $3, fecha_respuesta = now(), esperando_observacion = TRUE,

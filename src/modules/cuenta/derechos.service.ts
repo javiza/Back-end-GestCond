@@ -81,7 +81,7 @@ export class DerechosService {
 
     return {
       generado_en: new Date().toISOString(),
-      formato: 'sentri-datos-personales/1',
+      formato: 'registeria-datos-personales/1',
       cuenta: u,
       condominios,
       fichas: { residentes, guardias },

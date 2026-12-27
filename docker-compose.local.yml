@@ -1,4 +1,4 @@
-# PostgreSQL local para pruebas de SENTRI (no toca tu Kafka ni nada de producción).
+# PostgreSQL local para pruebas de REGISTERIA (no toca tu Kafka ni nada de producción).
 #   docker compose -f docker-compose.local.yml up -d
 #   (si tu Docker es antiguo: docker-compose -f docker-compose.local.yml up -d)
 services:

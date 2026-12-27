@@ -33,7 +33,7 @@ export class SuscripcionController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(RolUsuario.ADMINISTRADOR)
-  @ApiOperation({ summary: 'Estado de la suscripción del recinto' })
+  @ApiOperation({ summary: 'Estado de la suscripción de la comunidad' })
   estado(@CondominioId() condominioId: number) {
     return this.service.estado(condominioId);
   }

@@ -1,4 +1,4 @@
-# SENTRI Backend — reparaciones aplicadas
+# REGISTERIA Backend — reparaciones aplicadas
 
 ## Cambios
 

@@ -91,7 +91,7 @@ export class CuentaController {
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @ApiOperation({
     summary:
-      'Eliminar mi cuenta y el recinto (baja inmediata; borrado tras plazo de gracia)',
+      'Eliminar mi cuenta y la comunidad (baja inmediata; borrado tras plazo de gracia)',
   })
   eliminar(@Req() req: Peticion, @Body() dto: EliminarCuentaDto) {
     return this.eliminacion.solicitar(req.user, dto);

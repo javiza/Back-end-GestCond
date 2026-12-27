@@ -1,4 +1,4 @@
-# Respaldos de la base de datos (SENTRI)
+# Respaldos de la base de datos (REGISTERIA)
 
 Cada noche, GitHub Actions (`.github/workflows/respaldo-bd.yml`):
 
@@ -19,7 +19,7 @@ Mientras no completes la configuración de abajo, **no hay respaldos automático
 
 ### 2. Clave de cifrado (en tu computador, no en el servidor)
 ```bash
-age-keygen -o sentri-respaldos.key     # muestra la clave pública: age1...
+age-keygen -o registeria-respaldos.key     # muestra la clave pública: age1...
 ```
 Guarda el archivo `.key` en un gestor de contraseñas **y** en una segunda copia fuera de línea.
 **Si se pierde, los respaldos no se pueden abrir.** No lo subas a GitHub.
@@ -62,7 +62,7 @@ Hazlo al menos una vez antes de salir y después cada 3 meses: es lo único que 
 clave privada y los archivos del bucket sirven.
 
 1. Descarga del bucket el `.dump.age` y su `.dump.counts` a una misma carpeta.
-2. Descifra: `age -d -i sentri-respaldos.key -o sentri_X.dump sentri_X.dump.age`
+2. Descifra: `age -d -i registeria-respaldos.key -o sentri_X.dump sentri_X.dump.age`
 3. Crea una base **nueva y vacía** de la misma versión.
 4. `TARGET_URL='postgres://...' ./scripts/db-restore.sh ruta/sentri_X.dump`
    Debe terminar en «Restauración verificada».

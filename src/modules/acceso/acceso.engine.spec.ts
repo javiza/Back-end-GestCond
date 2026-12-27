@@ -9,58 +9,35 @@ import { WhatsAppService } from './whatsapp.service';
 import { createHmac } from 'crypto';
 
 describe('Motor de contingencia (funciones puras)', () => {
-  it('plan por defecto: WhatsApp y luego llamada al principal', () => {
-    const plan = construirPlan(CONFIG_POR_DEFECTO, {
-      principal: true,
-      segundo: true,
-    });
-    expect(plan.map((p) => p.tipo)).toEqual([
-      'WHATSAPP_PRINCIPAL',
-      'LLAMADA_PRINCIPAL',
-    ]);
+  it('plan por defecto: solo la llamada al principal (WhatsApp avisa, no autoriza)', () => {
+    expect(
+      construirPlan(CONFIG_POR_DEFECTO, { principal: true, segundo: true }).map(
+        (p) => p.tipo,
+      ),
+    ).toEqual(['LLAMADA_PRINCIPAL']);
   });
 
-  it('con segundo responsable habilitado se agregan sus pasos al final', () => {
+  it('con segundo responsable habilitado se agrega su llamada', () => {
     const plan = construirPlan(
       { ...CONFIG_POR_DEFECTO, usa_segundo_responsable: true },
       { principal: true, segundo: true },
     );
     expect(plan.map((p) => p.tipo)).toEqual([
-      'WHATSAPP_PRINCIPAL',
       'LLAMADA_PRINCIPAL',
-      'WHATSAPP_SEGUNDO',
       'LLAMADA_SEGUNDO',
     ]);
   });
 
-  it('sin segundo contacto o sin principal no inventa pasos', () => {
-    expect(
-      construirPlan(
-        { ...CONFIG_POR_DEFECTO, usa_segundo_responsable: true },
-        { principal: true, segundo: false },
-      ),
-    ).toHaveLength(2);
+  it('sin contactos no inventa pasos y respeta el tiempo configurado', () => {
     expect(
       construirPlan(CONFIG_POR_DEFECTO, { principal: false, segundo: false }),
     ).toEqual([]);
-  });
-
-  it('respeta los métodos y tiempos configurados; nunca existe un paso que autorice', () => {
-    const plan = construirPlan(
-      {
-        ...CONFIG_POR_DEFECTO,
-        usar_whatsapp: false,
-        espera_llamada_seg: 45,
-      },
-      { principal: true, segundo: false },
-    );
-    expect(plan).toEqual([{ tipo: 'LLAMADA_PRINCIPAL', espera_seg: 45 }]);
     expect(
       construirPlan(
-        { ...CONFIG_POR_DEFECTO, usar_whatsapp: false, usar_llamada: false },
-        { principal: true, segundo: true },
+        { ...CONFIG_POR_DEFECTO, espera_llamada_seg: 45 },
+        { principal: true, segundo: false },
       ),
-    ).toEqual([]);
+    ).toEqual([{ tipo: 'LLAMADA_PRINCIPAL', espera_seg: 45 }]);
   });
 
   it('segundosRestantes', () => {

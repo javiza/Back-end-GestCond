@@ -41,11 +41,9 @@ const DET_FEMENINO: Record<string, string> = {
   ningún: 'ninguna',
 };
 
-/** Solo para empresas: "delivery" → "encomienda" (femenino) y "conjunto" → "recinto". */
+/** Solo para empresas: "delivery" → "encomienda" (femenino) y "conjunto" → "comunidad" (ambas femeninas). */
 const RE_DELIVERY =
-  /(^|[^\p{L}\d_/.-])((?:(de|a)\s+)?(el|los|un|unos|este|estos|ese|esos)\s+|(del|al)\s+)?(delivery|deliveries)(?![\p{L}\d_/-])/giu;
-const RE_CONJUNTO =
-  /(^|[^\p{L}\d_/.-])(?<!\ben\s)(conjuntos?)(?![\p{L}\d_/-])(?!\s+habitacional)/giu;
+  /(^|[^\p{L}\d_/.-])((?:(de|a)\s+)?(el|los|un|unos|este|estos|ese|esos)\s+|(del|al)\s+)?(delivery|deliveries|(?<!\ben\s)conjuntos?(?!\s+habitacional))(?![\p{L}\d_/-])/giu;
 
 function traducirDelivery(
   _m: string,
@@ -65,23 +63,20 @@ function traducirDelivery(
       : `${prep ? prep.toLowerCase() + ' ' : ''}${DET_FEMENINO[articulo!.toLowerCase()]}`;
     salida += igualarMayusculas(articuloCompleto.trim(), det) + ' ';
   }
-  return (
-    salida +
-    igualarMayusculas(
-      sustantivo,
-      /ies$/i.test(sustantivo) ? 'encomiendas' : 'encomienda',
-    )
-  );
+  const plural = /s$/i.test(sustantivo);
+  const nuevo = /^conjunto/i.test(sustantivo)
+    ? plural
+      ? 'comunidades'
+      : 'comunidad'
+    : plural
+      ? 'encomiendas'
+      : 'encomienda';
+  return salida + igualarMayusculas(sustantivo, nuevo);
 }
 
 function traducirOrganizacion(texto: string): string {
   return texto
     .replace(RE_DELIVERY, traducirDelivery)
-    .replace(
-      RE_CONJUNTO,
-      (_m: string, previo: string, p: string) =>
-        previo + igualarMayusculas(p, /s$/i.test(p) ? 'recintos' : 'recinto'),
-    )
     .replace(
       RE_ORGANIZACION,
       (

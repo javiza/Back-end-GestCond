@@ -46,7 +46,7 @@ export class VehiculosService {
       });
       if (!casa)
         throw new BadRequestException(
-          `La casa ${ids.id_casa} no existe en tu recinto`,
+          `La casa ${ids.id_casa} no existe en tu comunidad`,
         );
     }
     if (ids.id_residente) {
@@ -55,7 +55,7 @@ export class VehiculosService {
       });
       if (!r)
         throw new BadRequestException(
-          `El residente ${ids.id_residente} no existe en tu recinto`,
+          `El residente ${ids.id_residente} no existe en tu comunidad`,
         );
     }
     if (ids.id_familiar) {
@@ -64,7 +64,7 @@ export class VehiculosService {
       });
       if (!f)
         throw new BadRequestException(
-          `El familiar ${ids.id_familiar} no existe en tu recinto`,
+          `El familiar ${ids.id_familiar} no existe en tu comunidad`,
         );
     }
   }

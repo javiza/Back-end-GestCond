@@ -7,7 +7,7 @@ export class CreateCasaDto {
   @ApiProperty({
     example: 'Los Lirios 123',
     description:
-      'Dirección de la casa: nombre de la calle, avenida o pasaje y el número de la vivienda (no la dirección del recinto).',
+      'Dirección de la casa: nombre de la calle, avenida o pasaje y el número de la vivienda (no la dirección de la comunidad).',
   })
   @Transform(({ value }) =>
     typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value,

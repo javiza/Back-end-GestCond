@@ -57,7 +57,7 @@ export class CreateUsuarioDto {
 
   @ApiPropertyOptional({
     example: 1,
-    description: 'Casa del recinto. Obligatoria si el rol es locatario.',
+    description: 'Casa de la comunidad. Obligatoria si el rol es locatario.',
   })
   @ValidateIf((o) => o.rol === RolUsuario.LOCATARIO)
   @IsInt({ message: 'Debes seleccionar la casa del locatario.' })

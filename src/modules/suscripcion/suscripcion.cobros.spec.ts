@@ -36,7 +36,7 @@ describe('Cobros con Mercado Pago: cancelación', () => {
     expect(sentencias.some((s) => s.params.includes('CANCELLED'))).toBe(true);
   });
 
-  it('la baja del recinto detiene el cobro en Mercado Pago', async () => {
+  it('la baja de la comunidad detiene el cobro en Mercado Pago', async () => {
     const { svc, mp, cierre } = montar({ estado: 'ACTIVE' });
     await svc.cancelarPorEliminacion(5);
     expect(mp.cancelar).toHaveBeenCalledWith('pre-1');

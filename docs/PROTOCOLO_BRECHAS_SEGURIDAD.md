@@ -15,7 +15,7 @@ Una **brecha** es cualquier acceso, pérdida, alteración, divulgación o destru
 - Registrar la evaluación y la decisión de notificar o no (con su fundamento).
 
 ## 3. Notificar
-- **Condominios afectados (responsables):** SENTRI actúa como encargado de los datos de residentes, visitas y guardias: avisar a la administración sin demora indebida, con la descripción, datos afectados, medidas tomadas y contacto.
+- **Condominios afectados (responsables):** REGISTERIA actúa como encargado de los datos de residentes, visitas y guardias: avisar a la administración sin demora indebida, con la descripción, datos afectados, medidas tomadas y contacto.
 - **Agencia de Protección de Datos Personales:** cuando la brecha afecte la seguridad de los datos y suponga riesgo para los titulares, comunicarla por los medios y plazos que fije la Agencia (la ley exige hacerlo sin dilación indebida; confirmar el plazo vigente al momento del hecho).
 - **Titulares:** cuando haya riesgo alto (datos sensibles, de menores, económicos), informarles en lenguaje claro: qué pasó, qué datos, qué hacer y a quién escribir.
 

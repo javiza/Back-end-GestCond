@@ -68,7 +68,7 @@ export class AuthService {
       (c) => c.id === condominioId,
     );
     if (!pertenece) {
-      throw new ForbiddenException('No perteneces a ese recinto');
+      throw new ForbiddenException('No perteneces a esa comunidad');
     }
     return this.emitirSesion(user, condominioId);
   }
@@ -142,7 +142,7 @@ export class AuthService {
       throw new ForbiddenException(
         enEmpresa
           ? 'En una empresa solo ingresan administradores y guardias.'
-          : 'Tu usuario no tiene un recinto habilitado asignado',
+          : 'Tu usuario no tiene una comunidad habilitada asignada',
       );
     }
 
@@ -198,7 +198,7 @@ export class AuthService {
         condominioNombre = rows?.[0]?.nombre ?? null;
       } catch (error) {
         this.logger.warn(
-          `Perfil: no se pudo leer el nombre del recinto ${condominioId}: ${(error as Error)?.message}`,
+          `Perfil: no se pudo leer el nombre de la comunidad ${condominioId}: ${(error as Error)?.message}`,
         );
       }
     }

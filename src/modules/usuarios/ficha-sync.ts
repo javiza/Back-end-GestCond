@@ -74,7 +74,7 @@ export async function sincronizarFicha(
     );
     if (!casa.length) {
       throw new BadRequestException(
-        `La casa ${idCasa} no existe en tu recinto.`,
+        `La casa ${idCasa} no existe en tu comunidad.`,
       );
     }
   }

@@ -1,4 +1,4 @@
-# Procedimientos de contingencia de acceso (SENTRI)
+# Procedimientos de contingencia de acceso (REGISTERIA)
 
 ## Qué hace
 Cada condominio define qué ocurre cuando el responsable de una vivienda no responde a una visita.
@@ -25,12 +25,18 @@ Webhook (`/acceso/webhook/whatsapp`): verificación `GET` y `POST` con firma HMA
 `1764000000014-ContingenciaAccesoPorCondominio`: solo agrega tablas y una columna con `DEFAULT` (`guardias.puede_autorizar_excepciones`). Rellena una fila de configuración por condominio existente con valores que no cambian el comportamiento actual. `down()` solo elimina lo que creó.
 
 ## WhatsApp (Meta Cloud API)
-Variables: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, y para escribir fuera de la ventana de 24 h `WHATSAPP_TEMPLATE_SOLICITUD` + `WHATSAPP_TEMPLATE_LANG` (plantilla aprobada con 2 botones de respuesta rápida: el payload lo genera SENTRI). Configura el webhook de Meta hacia `https://TU-API/acceso/webhook/whatsapp`.
+Variables: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, y para escribir fuera de la ventana de 24 h `WHATSAPP_TEMPLATE_SOLICITUD` + `WHATSAPP_TEMPLATE_LANG` (plantilla aprobada con 2 botones de respuesta rápida: el payload lo genera REGISTERIA). Configura el webhook de Meta hacia `https://TU-API/acceso/webhook/whatsapp`.
 Sin estas variables el envío se registra como `FALLIDA` y el sistema continúa con la llamada: nunca autoriza.
 Esta integración no se pudo probar contra Meta real; hay que validarla con tu cuenta.
 
 ## Pruebas
 - `npm test`: incluye motor (puro), firma del webhook y exigencia en registros.
 - Integración con PostgreSQL real y dos condominios (se omite sin BD):
-  `SENTRI_TEST_DB=1 DB_HOST=… DB_USERNAME=… DB_PASSWORD=… DB_DATABASE=… DB_SSL=false npx jest src/modules/acceso/acceso.integration`
+  `REGISTERIA_TEST_DB=1 DB_HOST=… DB_USERNAME=… DB_PASSWORD=… DB_DATABASE=… DB_SSL=false npx jest src/modules/acceso/acceso.integration`
   (la BD debe estar migrada hasta la 014).
+
+## Cambio 2026-12: WhatsApp solo avisa
+
+Esta sección reemplaza lo anterior sobre respuestas por WhatsApp: ningún mensaje ni botón autoriza o
+rechaza visitas. La autorización se obtiene por llamada del guardia, QR o decisión del administrador.
+El plan de contacto tiene solo pasos de llamada; `usar_llamada` y `espera_whatsapp_seg` ya no se usan.

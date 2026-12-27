@@ -120,7 +120,7 @@ export class SuscripcionService {
 
   async estado(condominioId: number) {
     const f = await this.fila(condominioId);
-    if (!f) throw new NotFoundException('El recinto no tiene suscripción.');
+    if (!f) throw new NotFoundException('La comunidad no tiene suscripción.');
     // Sin cobros configurados no se bloquea (igual que accesoDe)
     const acceso: Acceso = this.cobrosHabilitados
       ? evaluarAcceso(f)
@@ -198,7 +198,7 @@ export class SuscripcionService {
       throw new ConflictException('La pasarela de pagos no está configurada.');
     }
     let f = await this.fila(condominioId);
-    if (!f) throw new NotFoundException('El recinto no tiene suscripción.');
+    if (!f) throw new NotFoundException('La comunidad no tiene suscripción.');
     const anterior = this.idMp(f);
     if (anterior) {
       await this.sincronizar(f.id); // puede que ya la haya autorizado
@@ -251,7 +251,7 @@ export class SuscripcionService {
   /** El administrador volvió de Mercado Pago o pulsó "Actualizar". */
   async verificar(condominioId: number) {
     const f = await this.fila(condominioId);
-    if (!f) throw new NotFoundException('El recinto no tiene suscripción.');
+    if (!f) throw new NotFoundException('La comunidad no tiene suscripción.');
     try {
       await this.sincronizar(f.id);
     } catch (e) {
@@ -409,7 +409,7 @@ export class SuscripcionService {
 
   async cancelar(condominioId: number, cancelar: boolean) {
     let f = await this.fila(condominioId);
-    if (!f) throw new NotFoundException('El recinto no tiene suscripción.');
+    if (!f) throw new NotFoundException('La comunidad no tiene suscripción.');
     if (!['TRIAL', 'ACTIVE', 'PAST_DUE'].includes(f.estado)) {
       throw new BadRequestException('La suscripción no está vigente.');
     }
@@ -568,7 +568,7 @@ export class SuscripcionService {
         para: email,
         asunto: `Registeria: el servicio se corta ${cuando}`,
         texto:
-          `El acceso de tu recinto a Registeria se corta ${cuando}.\n` +
+          `El acceso de tu comunidad a Registeria se corta ${cuando}.\n` +
           `Para continuar, activa el pago en ${this.frontUrl()}/suscripcion`,
       });
       enviado = enviado || r.ok;

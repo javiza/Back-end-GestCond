@@ -35,7 +35,7 @@ export class PlataformaController {
   }
 
   @Patch('condominios/:id/estado')
-  @ApiOperation({ summary: 'Activar, suspender o desactivar un recinto' })
+  @ApiOperation({ summary: 'Activar, suspender o desactivar una comunidad' })
   cambiarEstado(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ActualizarEstadoCondominioDto,

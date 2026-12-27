@@ -38,7 +38,7 @@ export class DerechosAdminController {
 
   @Get('solicitudes')
   @ApiOperation({
-    summary: 'Solicitudes de derechos del recinto (con plazo y vencimiento)',
+    summary: 'Solicitudes de derechos de la comunidad (con plazo y vencimiento)',
   })
   listar(@CondominioId() cid: number, @Query('estado') estado?: string) {
     return this.service.listar(cid, estado);

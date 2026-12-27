@@ -102,7 +102,7 @@ export class ComunicacionesController {
       texto: await traducirPara(
         this.ds,
         cid,
-        'Si lees este mensaje, el envío de correo de tu recinto funciona.',
+        'Si lees este mensaje, el envío de correo de tu comunidad funciona.',
       ),
     });
     if (!r.ok) throw new BadRequestException(`No se pudo enviar: ${r.error}`);

@@ -23,7 +23,7 @@ pipeline {
                   sleep 5
                   node -e "require('./dist/database/run-migrations').runPendingMigrations().catch(e => { console.error(e.message); process.exit(1) })"
                 '''
-                sh 'SENTRI_TEST_DB=1 INTEGRATION_DB=1 npx jest integration'
+                sh 'REGISTERIA_TEST_DB=1 INTEGRATION_DB=1 npx jest integration'
                 sh 'npm run test:e2e -- --forceExit'
               }
             }

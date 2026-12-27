@@ -46,12 +46,12 @@ export class PersonalInternoService {
     if (error instanceof HttpException) throw error;
     if (error?.code === '23505')
       throw new ConflictException(
-        'Ya existe personal con ese RUT en este recinto.',
+        'Ya existe personal con ese RUT en esta comunidad.',
       );
     // El trigger de integridad multi-tenant rechaza vínculos entre condominios distintos
     if (error?.code === 'P0001' || error?.code === '23503') {
       throw new BadRequestException(
-        'La empresa indicada no pertenece a tu recinto.',
+        'La empresa indicada no pertenece a tu comunidad.',
       );
     }
     throw error;
@@ -86,7 +86,7 @@ export class PersonalInternoService {
     });
     if (existente)
       throw new ConflictException(
-        'Ya existe personal con ese RUT en este recinto.',
+        'Ya existe personal con ese RUT en esta comunidad.',
       );
 
     try {
@@ -132,7 +132,7 @@ export class PersonalInternoService {
         });
         if (repetido)
           throw new ConflictException(
-            'Ya existe personal con ese RUT en este recinto.',
+            'Ya existe personal con ese RUT en esta comunidad.',
           );
         persona.rut = rut;
       }

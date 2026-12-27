@@ -55,7 +55,7 @@ export class PurgaDatosService {
         if (await this.purgarCondominio(c.condominio_id)) n++;
       } catch (e) {
         this.logger.error(
-          `No se pudo purgar el recinto ${c.condominio_id}: ${(e as Error).message}`,
+          `No se pudo purgar la comunidad ${c.condominio_id}: ${(e as Error).message}`,
         );
       }
     }

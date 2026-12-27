@@ -41,7 +41,7 @@ export class ResidentesController {
 
   @Get()
   @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.GUARDIA)
-  @ApiOperation({ summary: 'Listar todos los residentes del recinto' })
+  @ApiOperation({ summary: 'Listar todos los residentes de la comunidad' })
   @ApiResponse({
     status: 200,
     description: 'Listado de residentes obtenido correctamente.',

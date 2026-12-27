@@ -15,7 +15,7 @@ export const CondominioId = createParamDecorator(
     const id = Number(user?.condominio_id);
     if (!id) {
       throw new ForbiddenException(
-        'Tu usuario no pertenece a ningún recinto activo.',
+        'Tu usuario no pertenece a ninguna comunidad activa.',
       );
     }
     return id;

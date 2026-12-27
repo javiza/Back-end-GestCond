@@ -44,7 +44,7 @@ export async function firstCondominioId(qr: QueryRunner): Promise<number> {
   );
   if (!r.length)
     throw new Error(
-      'No existe ningún recinto. ¿Se ejecutó la migración CreateCondominios?',
+      'No existe ninguna comunidad. ¿Se ejecutó la migración CreateCondominios?',
     );
   return r[0].id;
 }

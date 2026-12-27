@@ -150,7 +150,7 @@ export class MensajesService {
     const cred = await this.config.credencialesWhatsApp(condominioId);
     if (!cred || cred.condominioId !== condominioId) {
       throw new BadRequestException(
-        'WhatsApp no está activado en la configuración de tu recinto.',
+        'WhatsApp no está activado en la configuración de tu comunidad.',
       );
     }
     // Meta solo permite texto libre durante las 24 h siguientes al último mensaje de la persona

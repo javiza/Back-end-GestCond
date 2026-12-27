@@ -11,8 +11,8 @@ export interface EnvioWhatsApp {
   condominioId?: number;
   telefono: string; // E.164
   texto: string;
-  /** Si se entregan, se envían botones Autorizar / Rechazar con estos identificadores. */
-  botones?: { autorizarId: string; rechazarId: string };
+  /** Aviso iniciado por el sistema: usa la plantilla (si hay) para llegar fuera de las 24 h. */
+  aviso?: boolean;
 }
 export interface ResultadoEnvio {
   ok: boolean;
@@ -22,7 +22,7 @@ export interface ResultadoEnvio {
   codigo?: number;
 }
 
-/** Mensaje de lista (hasta 10 opciones). Es texto libre: solo gratis/permitido dentro de las 24 h. */
+/** Mensaje de lista (hasta 10 opciones). Es texto libre: solo permitido dentro de las 24 h. */
 export interface EnvioLista {
   condominioId?: number;
   telefono: string; // E.164
@@ -38,7 +38,7 @@ export interface EnvioLista {
  * "Configuración de comunicaciones" y, si no tiene, el de la plataforma (WHATSAPP_TOKEN y
  * WHATSAPP_PHONE_NUMBER_ID). Sin ninguno devuelve ok:false: el motor lo trata como notificación
  * FALLIDA y pasa al siguiente paso (llamada). Nunca lanza excepciones ni equivale a autorización.
- * La plantilla (2 botones de respuesta rápida) es obligatoria fuera de la ventana de 24 h.
+ * Los avisos solo informan. La plantilla (sin botones) es obligatoria fuera de la ventana de 24 h.
  */
 @Injectable()
 export class WhatsAppService {
@@ -48,7 +48,7 @@ export class WhatsAppService {
     @Optional() private readonly config?: ComunicacionesConfigService,
   ) {}
 
-  /** Mensaje de lista con opciones (texto libre, sin plantilla: sin costo dentro de las 24 h). */
+  /** Mensaje de lista con opciones (texto libre, sin plantilla: solo dentro de las 24 h). */
   async enviarLista(e: EnvioLista): Promise<ResultadoEnvio> {
     const cred = await this.credenciales(e.condominioId);
     if ('ok' in cred) return cred;
@@ -106,62 +106,26 @@ export class WhatsAppService {
     if ('ok' in cred) return cred;
     const to = e.telefono.replace('+', '');
     const plantilla = cred.plantilla;
-    let body: Record<string, unknown>;
-    if (e.botones && plantilla) {
-      body = {
-        messaging_product: 'whatsapp',
-        to,
-        type: 'template',
-        template: {
-          name: plantilla,
-          language: { code: cred.idioma },
-          components: [
-            { type: 'body', parameters: [{ type: 'text', text: e.texto }] },
-            {
-              type: 'button',
-              sub_type: 'quick_reply',
-              index: '0',
-              parameters: [{ type: 'payload', payload: e.botones.autorizarId }],
+    const body: Record<string, unknown> =
+      e.aviso && plantilla
+        ? {
+            messaging_product: 'whatsapp',
+            to,
+            type: 'template',
+            template: {
+              name: plantilla,
+              language: { code: cred.idioma },
+              components: [
+                { type: 'body', parameters: [{ type: 'text', text: e.texto }] },
+              ],
             },
-            {
-              type: 'button',
-              sub_type: 'quick_reply',
-              index: '1',
-              parameters: [{ type: 'payload', payload: e.botones.rechazarId }],
-            },
-          ],
-        },
-      };
-    } else if (e.botones) {
-      body = {
-        messaging_product: 'whatsapp',
-        to,
-        type: 'interactive',
-        interactive: {
-          type: 'button',
-          body: { text: e.texto },
-          action: {
-            buttons: [
-              {
-                type: 'reply',
-                reply: { id: e.botones.autorizarId, title: 'Autorizar' },
-              },
-              {
-                type: 'reply',
-                reply: { id: e.botones.rechazarId, title: 'Rechazar' },
-              },
-            ],
-          },
-        },
-      };
-    } else {
-      body = {
-        messaging_product: 'whatsapp',
-        to,
-        type: 'text',
-        text: { body: e.texto },
-      };
-    }
+          }
+        : {
+            messaging_product: 'whatsapp',
+            to,
+            type: 'text',
+            text: { body: e.texto },
+          };
     return this.postear(cred, body);
   }
 

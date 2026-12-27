@@ -1,7 +1,7 @@
 /**
  * Prueba de integración contra PostgreSQL REAL (BD desechable ya migrada hasta la 014).
- * Se omite si SENTRI_TEST_DB no está definida, para que `npm test` siga funcionando sin BD:
- *   SENTRI_TEST_DB=1 DB_HOST=localhost DB_USERNAME=postgres DB_PASSWORD=pg DB_DATABASE=sentri_t \
+ * Se omite si REGISTERIA_TEST_DB no está definida, para que `npm test` siga funcionando sin BD:
+ *   REGISTERIA_TEST_DB=1 DB_HOST=localhost DB_USERNAME=postgres DB_PASSWORD=pg DB_DATABASE=sentri_t \
  *   DB_SSL=false npx jest src/modules/acceso/acceso.integration
  * Verifica el flujo completo y, sobre todo, el AISLAMIENTO entre dos condominios.
  */
@@ -17,10 +17,10 @@ import { AutorizacionQRService } from '../autorizacion_qr/autorizacion_qr.servic
 import { AutorizacionQR } from '../autorizacion_qr/entities/autorizacion_qr.entity';
 import { Usuario } from '../usuarios/entities/usuarios.entity';
 
-const describeDb = process.env.SENTRI_TEST_DB ? describe : describe.skip;
+const describeDb = process.env.REGISTERIA_TEST_DB ? describe : describe.skip;
 
 class WaFalso extends WhatsAppService {
-  enviados: { telefono: string; texto: string; token?: string }[] = [];
+  enviados: { telefono: string; texto: string }[] = [];
   fallar = false;
   contador = 0;
   async enviar(e: any) {
@@ -28,14 +28,8 @@ class WaFalso extends WhatsAppService {
     this.enviados.push({
       telefono: e.telefono,
       texto: e.texto,
-      token: e.botones?.autorizarId?.split('|')[1],
     });
     return { ok: true, messageId: `wamid.${++this.contador}.${Date.now()}` };
-  }
-  ultimoToken(tel: string) {
-    return [...this.enviados]
-      .reverse()
-      .find((x) => x.telefono === tel && x.token)?.token as string;
   }
 }
 
@@ -322,7 +316,7 @@ describeDb(
             telefono: '+56900000002',
             rol: 'PRINCIPAL',
           }),
-        ).rejects.toThrow(/no existe en tu condominio/);
+        ).rejects.toThrow(/no existe en tu comunidad/);
       });
 
       it('la bitácora es inmutable y no acepta eventos cruzados entre condominios', async () => {
@@ -379,7 +373,7 @@ describeDb(
     describe('solicitudes entre condominios', () => {
       it('no se puede solicitar acceso a una vivienda de otro condominio', async () => {
         await expect(nueva(A, guardiaA, casaB)).rejects.toThrow(
-          /no existe en tu condominio/,
+          /no existe en tu comunidad/,
         );
       });
 
@@ -409,7 +403,7 @@ describeDb(
         await svc.denegar(A, guardiaA, s.id, 'Limpieza de la prueba');
       });
 
-      it('una respuesta de WhatsApp con el token de A no afecta a B', async () => {
+      it('autorizar una visita de A no afecta a la de B', async () => {
         await contactos.guardar(B, {
           id_casa: casaB,
           nombre: 'Principal B',
@@ -418,8 +412,10 @@ describeDb(
         });
         const sa = await nueva(A, guardiaA, casaA);
         const sb = await nueva(B, guardiaB, casaB);
-        const tokenA = wa.ultimoToken(TEL_A);
-        await svc.responderPorToken(tokenA, 'SI', TEL_A);
+        await svc.registrarLlamada(A, guardiaA, sa.id, {
+          contacto: 'PRINCIPAL',
+          resultado: 'AUTORIZO',
+        });
         expect(await estado(sa.id)).toBe('AUTORIZADA');
         expect(await estado(sb.id)).toBe('PENDIENTE');
         await svc.denegar(A, guardiaA, sa.id, 'Limpieza de la prueba');
@@ -429,10 +425,10 @@ describeDb(
 
     // ───────────────────────── flujo de contingencia ─────────────────────────
     describe('flujo de una visita (condominio A: sin respuesta => excepción del guardia)', () => {
-      it('WhatsApp autorizado: el guardia ve el estado y registra el ingreso con trazabilidad', async () => {
+      it('WhatsApp solo avisa; autorizado por llamada: el guardia ve el estado y registra el ingreso con trazabilidad', async () => {
         const s = await nueva(A, guardiaA, casaA);
         expect(s.estado).toBe('PENDIENTE');
-        expect(s.proxima_accion.codigo).toBe('ESPERAR_WHATSAPP');
+        expect(s.proxima_accion.codigo).toBe('LLAMAR');
         expect(s.responsable_principal?.nombre).toBe('Principal A');
         expect(s.estado_notificacion[0].estado).toBe('ENVIADA');
         expect(s.instrucciones_guardia).toBe('Pedir cédula siempre');
@@ -441,18 +437,13 @@ describeDb(
           /no está autorizado/,
         );
 
-        // desde otro número: se ignora
-        await svc.responderPorToken(
-          wa.ultimoToken(TEL_A),
-          'SI',
-          '+56999999999',
-        );
-        expect(await estado(s.id)).toBe('PENDIENTE');
-
-        await svc.responderPorToken(wa.ultimoToken(TEL_A), 'SI', TEL_A);
+        await svc.registrarLlamada(A, guardiaA, s.id, {
+          contacto: 'PRINCIPAL',
+          resultado: 'AUTORIZO',
+        });
         const v = await svc.vistaGuardia(A, guardiaA, s.id);
         expect(v.estado).toBe('AUTORIZADA');
-        expect(v.estado_autorizacion.via).toBe('WHATSAPP');
+        expect(v.estado_autorizacion.via).toBe('LLAMADA');
         expect(v.acciones_permitidas).toContain('CONFIRMAR_INGRESO');
 
         const fin = await svc.confirmarIngreso(A, guardiaA, s.id);
@@ -477,9 +468,8 @@ describeDb(
         expect(reg.id_registro_ingreso).not.toBeNull();
       });
 
-      it('la ausencia de respuesta NUNCA autoriza: pasa a llamada, luego a SIN_RESPUESTA', async () => {
+      it('la ausencia de respuesta NUNCA autoriza: sin respuesta a la llamada queda SIN_RESPUESTA', async () => {
         const s = await nueva(A, guardiaA, casaA);
-        await vencer(s.id);
         let v = await svc.vistaGuardia(A, guardiaA, s.id);
         expect(v.estado).toBe('PENDIENTE');
         expect(v.proxima_accion.codigo).toBe('LLAMAR');
@@ -497,7 +487,6 @@ describeDb(
         );
         expect(await tipos(s.id)).toEqual(
           expect.arrayContaining([
-            'TIEMPO_ESPERA_AGOTADO',
             'CONTACTO_TELEFONICO',
             'CONTINGENCIA_APLICADA',
           ]),
@@ -507,7 +496,6 @@ describeDb(
 
       it('excepción: exige permiso explícito del guardia y motivo; deja registro del actor', async () => {
         const s = await nueva(A, guardiaA, casaA);
-        await vencer(s.id);
         await vencer(s.id);
         expect(await estado(s.id)).toBe('SIN_RESPUESTA');
 
@@ -556,9 +544,6 @@ describeDb(
           observacion: 'No espera a nadie',
         });
         expect(await estado(s.id)).toBe('RECHAZADA');
-        // la respuesta tardía de WhatsApp no revierte un rechazo
-        await svc.responderPorToken(wa.ultimoToken(TEL_A), 'SI', TEL_A);
-        expect(await estado(s.id)).toBe('RECHAZADA');
         await expect(svc.confirmarIngreso(A, guardiaA, s.id)).rejects.toThrow();
       });
 
@@ -566,16 +551,10 @@ describeDb(
         const s = await nueva(A, guardiaA, casaA);
         await expect(
           svc.registrarLlamada(A, guardiaA, s.id, {
-            contacto: 'PRINCIPAL',
-            resultado: 'AUTORIZO',
-          }),
-        ).rejects.toThrow(/aún no corresponde/);
-        await expect(
-          svc.registrarLlamada(A, guardiaA, s.id, {
             contacto: 'SEGUNDO',
             resultado: 'AUTORIZO',
           }),
-        ).rejects.toThrow();
+        ).rejects.toThrow(/aún no corresponde/);
         await svc.denegar(A, guardiaA, s.id, 'Limpieza de la prueba');
       });
 
@@ -591,13 +570,15 @@ describeDb(
           rol: 'SEGUNDO',
         });
         const s = await nueva(A, guardiaA, casaA);
-        await vencer(s.id); // WA principal
         await vencer(s.id); // llamada principal
         const v = await svc.vistaGuardia(A, guardiaA, s.id);
         expect(v.estado).toBe('PENDIENTE');
         expect(wa.enviados.some((e) => e.telefono === TEL_A2)).toBe(true);
         expect(await tipos(s.id)).toContain('SEGUNDO_RESPONSABLE_CONTACTADO');
-        await svc.responderPorToken(wa.ultimoToken(TEL_A2), 'SI', TEL_A2);
+        await svc.registrarLlamada(A, guardiaA, s.id, {
+          contacto: 'SEGUNDO',
+          resultado: 'AUTORIZO',
+        });
         expect(await estado(s.id)).toBe('AUTORIZADA');
         await svc.denegar(A, guardiaA, s.id, 'Limpieza de la prueba');
         await config.actualizar(A, adminA.id, {
@@ -612,7 +593,6 @@ describeDb(
           accion_sin_respuesta: 'DENEGAR',
           motivo_cambio: 'Cambio a denegar',
         });
-        await vencer(s.id);
         await vencer(s.id);
         expect(await estado(s.id)).toBe('SIN_RESPUESTA'); // regla vigente al crearla
         await config.actualizar(A, adminA.id, {

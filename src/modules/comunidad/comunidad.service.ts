@@ -43,7 +43,7 @@ export class ComunidadService {
   private tenant(actor: ComunidadActor): number {
     const id = Number(actor.condominio_id);
     if (!Number.isInteger(id) || id <= 0) {
-      throw new ForbiddenException('La cuenta no tiene un recinto activo.');
+      throw new ForbiddenException('La cuenta no tiene una comunidad activa.');
     }
     return id;
   }
@@ -120,7 +120,7 @@ export class ComunidadService {
         );
         if (!miembro.length)
           throw new BadRequestException(
-            'El destinatario no pertenece a este recinto.',
+            'El destinatario no pertenece a esta comunidad.',
           );
         destino = dto.usuario_destino_id;
       } else if (tipo === 'ENCOMIENDA' && dto.unidad?.trim()) {

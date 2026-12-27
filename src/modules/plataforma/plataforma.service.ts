@@ -78,7 +78,7 @@ export class PlataformaService {
       `SELECT id, estado FROM condominios WHERE id = $1`,
       [id],
     );
-    if (!actual) throw new NotFoundException('Recinto no encontrado.');
+    if (!actual) throw new NotFoundException('Comunidad no encontrada.');
     await this.ds.transaction(async (em) => {
       await em.query(
         `UPDATE condominios SET estado = $2, fecha_actualizacion = NOW() WHERE id = $1`,
@@ -99,7 +99,7 @@ export class PlataformaService {
       );
     });
     this.logger.warn(
-      `Super admin #${actorId} cambió estado del recinto #${id}: ${actual.estado} -> ${estado}`,
+      `Super admin #${actorId} cambió estado de la comunidad #${id}: ${actual.estado} -> ${estado}`,
     );
     return { ok: true, id, estado };
   }
@@ -121,7 +121,7 @@ export class PlataformaService {
         [condominioId],
       );
       if (!s)
-        throw new NotFoundException('El recinto no tiene suscripción.');
+        throw new NotFoundException('La comunidad no tiene suscripción.');
       if (cambios.plan_id) {
         const [plan] = await em.query(`SELECT id FROM planes WHERE id = $1`, [
           cambios.plan_id,

@@ -28,7 +28,7 @@ export class RegistroIngresosAdminController {
   @ApiResponse({
     status: 200,
     description:
-      'Listado completo de las visitas registradas en el recinto.',
+      'Listado completo de las visitas registradas en la comunidad.',
     type: [RegistroIngreso],
   })
   async listarTodas(@CondominioId() cid: number) {

@@ -217,7 +217,7 @@ export class AutorizacionQRService {
     if (idGuardiaBody === undefined || idGuardiaBody === null) return null;
     if (!(await this.guardiaEnCondominio(idGuardiaBody, condominioId))) {
       throw new BadRequestException(
-        `El guardia ${idGuardiaBody} no existe en tu recinto`,
+        `El guardia ${idGuardiaBody} no existe en tu comunidad`,
       );
     }
     return idGuardiaBody;
@@ -490,7 +490,7 @@ export class AutorizacionQRService {
     if (user.rol !== (RolUsuario.LOCATARIO as string) && dto.id_usuario) {
       if (!(await this.usuarioEnCondominio(dto.id_usuario, condominioId))) {
         throw new BadRequestException(
-          `El usuario ${dto.id_usuario} no pertenece a tu recinto`,
+          `El usuario ${dto.id_usuario} no pertenece a tu comunidad`,
         );
       }
       idUsuario = dto.id_usuario;

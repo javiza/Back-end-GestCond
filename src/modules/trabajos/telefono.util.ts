@@ -6,8 +6,11 @@ import { BadRequestException } from '@nestjs/common';
  */
 export function normalizarTelefono(valor: string): string {
   let d = String(valor).replace(/\D/g, '');
-  if (d.length === 9 && d.startsWith('9')) d = `56${d}`;
-  if (d.length < 8 || d.length > 15) {
+  const conPrefijo = String(valor).trim().startsWith('+');
+  // Número chileno de 9 dígitos: celular (9...) o fijo (2 a 7)
+  if (!conPrefijo && /^[2-79]\d{8}$/.test(d)) d = `56${d}`;
+  // Sin "+" se exige el código de país
+  if (d.length < (conPrefijo ? 8 : 10) || d.length > 15) {
     throw new BadRequestException(
       'Teléfono inválido. Usa el formato +56912345678.',
     );

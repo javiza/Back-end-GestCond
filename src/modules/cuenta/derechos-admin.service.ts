@@ -191,7 +191,7 @@ export class DerechosAdminService {
     });
 
     const respuesta =
-      'Supresión ejecutada: se anonimizaron tus datos identificables en este recinto.';
+      'Supresión ejecutada: se anonimizaron tus datos identificables en esta comunidad.';
     await this.gestionar(origen, id, cid, adminId, {
       estado: 'resuelta',
       respuesta,
@@ -225,7 +225,7 @@ export class DerechosAdminService {
       );
       if (n === 0) {
         throw new ConflictException(
-          'Es el único administrador activo del recinto: designa otro antes de suprimir su cuenta.',
+          'Es el único administrador activo de la comunidad: designa otro antes de suprimir su cuenta.',
         );
       }
     }
@@ -252,7 +252,7 @@ export class DerechosAdminService {
     if (otros > 0) {
       // La cuenta sirve a otros condominios (otros responsables): solo se la retira de este.
       r.cuenta =
-        'se retiró de este recinto; se conserva porque pertenece a otros';
+        'se retiró de esta comunidad; se conserva porque pertenece a otros';
       return;
     }
     await m.query(

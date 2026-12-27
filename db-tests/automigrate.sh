@@ -49,11 +49,11 @@ chk "BD vacía + producción: no creó nada" 0 "$($P -d am_c -At -c "select coun
 
 # 5) BD vacía en DESARROLLO: crea esquema + migraciones + administrador inicial
 mk am_d
-EXTRA="NODE_ENV=development INITIAL_ADMIN_EMAIL=dev@sentri.local INITIAL_ADMIN_PASSWORD=Dev#Clave2026" P6=$(start am_d 3066 true /tmp/am6.log); PIDS="$PIDS $P6"
+EXTRA="NODE_ENV=development INITIAL_ADMIN_EMAIL=dev@registeria.local INITIAL_ADMIN_PASSWORD=Dev#Clave2026" P6=$(start am_d 3066 true /tmp/am6.log); PIDS="$PIDS $P6"
 chk "BD vacía + desarrollo: arranca" 0 "$(up 3066; echo $?)"
 chk "  esquema base + $N_MIG migraciones" "$N_MIG" "$(n_mig am_d)"
 chk "  condominio inicial creado" 1 "$($P -d am_d -At -c 'select count(*) from condominios')"
-chk "  administrador inicial con membresía" 1 "$($P -d am_d -At -c "select count(*) from usuarios u join usuario_condominio uc on uc.usuario_id=u.id where u.email='dev@sentri.local'")"
-chk "  login del administrador inicial" 1 "$(curl -s -X POST localhost:3066/auth/login -H 'content-type: application/json' -d '{"email":"dev@sentri.local","password":"Dev#Clave2026"}' | grep -c access_token)"
+chk "  administrador inicial con membresía" 1 "$($P -d am_d -At -c "select count(*) from usuarios u join usuario_condominio uc on uc.usuario_id=u.id where u.email='dev@registeria.local'")"
+chk "  login del administrador inicial" 1 "$(curl -s -X POST localhost:3066/auth/login -H 'content-type: application/json' -d '{"email":"dev@registeria.local","password":"Dev#Clave2026"}' | grep -c access_token)"
 chk "  vista de analytics creada" 1 "$($P -d am_d -At -c "select count(*) from pg_matviews where matviewname='hechos_ingresos'")"
 echo "== $ok pasan, $bad fallan"; [ $bad -eq 0 ]

@@ -1,8 +1,8 @@
-# Registro de actividades de tratamiento de datos personales (SENTRI)
+# Registro de actividades de tratamiento de datos personales (REGISTERIA)
 
 Documento interno de responsabilidad proactiva. Mantenerlo actualizado ante cada cambio de funcionalidad.
 
-| Tratamiento | Datos | Titulares | Finalidad | Base de licitud | Rol de SENTRI | Conservación |
+| Tratamiento | Datos | Titulares | Finalidad | Base de licitud | Rol de REGISTERIA | Conservación |
 |---|---|---|---|---|---|---|
 | Cuentas y sesiones | nombre, RUT, correo, hash de contraseña, IP y navegador | administradores, residentes, guardias | autenticación y seguridad | contrato | responsable | cuenta: hasta baja + 24 meses (anonimiza); sesiones: 6 meses |
 | Fichas de residentes, familiares, guardias, personal | nombre, RUT, teléfono, correo, vivienda/cargo | personas del condominio (familiares pueden ser menores) | gestión del condominio | contrato / interés legítimo de la administración | encargado | mientras esté activo el condominio |
@@ -24,6 +24,6 @@ Documento interno de responsabilidad proactiva. Mantenerlo actualizado ante cada
 | Almacenamiento de respaldos (cifrados con age) | respaldos | según proveedor | DPA + cifrado antes de subir |
 
 ## Pendientes legales (requieren decisión humana / abogado)
-- Contrato de encargo de tratamiento entre cada condominio (responsable) y SENTRI (encargado).
+- Contrato de encargo de tratamiento entre cada condominio (responsable) y REGISTERIA (encargado).
 - Evaluar si corresponde designar delegado de protección de datos o adoptar un modelo de prevención de infracciones (voluntarios en la ley, pero atenúan sanciones).
 - Aviso visible de tratamiento en la portería de cada condominio.

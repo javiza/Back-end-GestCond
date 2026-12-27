@@ -71,7 +71,7 @@ export class SesionValidator {
     const esSuperAdmin = usuario.rol === RolUsuario.SUPER_ADMIN;
     const condominioId = esSuperAdmin ? null : (payload.condominio_id ?? null);
     if (!esSuperAdmin && condominioId === null) {
-      throw new UnauthorizedException('Token sin recinto');
+      throw new UnauthorizedException('Token sin comunidad');
     }
     if (condominioId !== null) {
       const operativo = await esMiembroOperativo(
@@ -81,7 +81,7 @@ export class SesionValidator {
       );
       if (!operativo) {
         throw new UnauthorizedException(
-          'Ya no perteneces a este recinto o está deshabilitado',
+          'Ya no perteneces a esta comunidad o está deshabilitado',
         );
       }
     }

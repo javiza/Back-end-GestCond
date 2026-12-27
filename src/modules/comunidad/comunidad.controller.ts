@@ -57,7 +57,7 @@ export class ComunidadController {
   }
 
   @Get(':tipo')
-  @ApiOperation({ summary: 'Listar registros operativos del recinto' })
+  @ApiOperation({ summary: 'Listar registros operativos de la comunidad' })
   listar(
     @Req() req,
     @Param('tipo') tipo: string,

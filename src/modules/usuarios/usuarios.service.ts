@@ -154,7 +154,7 @@ export class UsuariosService {
     if (yaEsta.length) {
       throw new ConflictException({
         statusCode: 409,
-        message: 'Esta persona ya está registrada en tu recinto.',
+        message: 'Esta persona ya está registrada en tu comunidad.',
         error: 'Conflict',
       });
     }
@@ -182,7 +182,7 @@ export class UsuariosService {
       if (error.code === '23505') {
         throw new ConflictException({
           statusCode: 409,
-          message: 'Esta persona ya está registrada en tu recinto.',
+          message: 'Esta persona ya está registrada en tu comunidad.',
           error: 'Conflict',
         });
       }
@@ -370,7 +370,7 @@ export class UsuariosService {
     // este condominio no puede cambiarle correo, RUT, rol ni contraseña (afectaría a los otros).
     if (await this.tieneOtrosCondominios(id, condominioId)) {
       throw new ForbiddenException(
-        'Este usuario también pertenece a otro recinto: sus datos de acceso no se pueden modificar desde aquí.',
+        'Este usuario también pertenece a otra comunidad: sus datos de acceso no se pueden modificar desde aquí.',
       );
     }
 

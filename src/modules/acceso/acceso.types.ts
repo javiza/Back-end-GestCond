@@ -115,32 +115,16 @@ export const CONFIG_POR_DEFECTO: ConfigAcceso = {
 
 /**
  * Plan de contacto: es una función PURA de la configuración y de los contactos disponibles.
+ * WhatsApp solo avisa, así que no es un paso: la autorización se obtiene llamando.
  * Nunca incluye un paso "autorizar": quedarse sin pasos significa SIN_RESPUESTA, jamás autorización.
  */
 export function construirPlan(
-  cfg: Pick<
-    ConfigAcceso,
-    | 'usar_whatsapp'
-    | 'usar_llamada'
-    | 'espera_whatsapp_seg'
-    | 'espera_llamada_seg'
-    | 'usa_segundo_responsable'
-  >,
+  cfg: Pick<ConfigAcceso, 'espera_llamada_seg' | 'usa_segundo_responsable'>,
   contactos: { principal: boolean; segundo: boolean },
 ): Paso[] {
   const plan: Paso[] = [];
-  const agregar = (suf: 'PRINCIPAL' | 'SEGUNDO') => {
-    if (cfg.usar_whatsapp)
-      plan.push({
-        tipo: `WHATSAPP_${suf}`,
-        espera_seg: cfg.espera_whatsapp_seg,
-      });
-    if (cfg.usar_llamada)
-      plan.push({
-        tipo: `LLAMADA_${suf}`,
-        espera_seg: cfg.espera_llamada_seg,
-      });
-  };
+  const agregar = (suf: 'PRINCIPAL' | 'SEGUNDO') =>
+    plan.push({ tipo: `LLAMADA_${suf}`, espera_seg: cfg.espera_llamada_seg });
   if (contactos.principal) agregar('PRINCIPAL');
   if (cfg.usa_segundo_responsable && contactos.segundo) agregar('SEGUNDO');
   return plan;
@@ -169,7 +153,8 @@ export function normalizarTelefono(
 ): string | null {
   if (!raw) return null;
   let t = raw.replace(/[\s().-]/g, '');
-  if (/^9\d{8}$/.test(t)) t = '+56' + t;
+  // Número chileno de 9 dígitos: celular (9...) o fijo (2 a 7)
+  if (/^[2-79]\d{8}$/.test(t)) t = '+56' + t;
   else if (/^56\d{9}$/.test(t)) t = '+' + t;
   return /^\+[1-9]\d{7,14}$/.test(t) ? t : null;
 }

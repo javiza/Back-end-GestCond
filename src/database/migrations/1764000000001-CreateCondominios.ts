@@ -2,7 +2,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
  * Crea el modelo base multi-tenant:
- *  - condominios: cada cliente de SENTRI.
+ *  - condominios: cada cliente de REGISTERIA.
  *  - usuario_condominio: pertenencia de usuarios a condominios (N:M).
  *    Regla de negocio: locatario/guardia pertenecen a 1; un administrador puede tener varios.
  *    (La regla "1 solo" para locatario/guardia la valida el backend; el modelo ya permite N.)

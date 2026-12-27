@@ -27,7 +27,6 @@ import {
   construirPlan,
   enmascararTelefono,
   esPasoLlamada,
-  esPasoWhatsApp,
   rolDelPaso,
   segundosRestantes,
 } from './acceso.types';
@@ -123,7 +122,7 @@ export class SolicitudesAccesoService {
       [dto.id_casa, cid],
     );
     if (!casa.length)
-      throw new NotFoundException('La vivienda no existe en tu recinto.');
+      throw new NotFoundException('La vivienda no existe en tu comunidad.');
 
     const cfgFila = await this.config.obtener(cid);
     const cfg = AccesoConfigService.aConfig(cfgFila);
@@ -139,7 +138,7 @@ export class SolicitudesAccesoService {
     if (dto.es_emergencia) {
       if (!cfg.emergencia_habilitada)
         throw new ForbiddenException(
-          'Este recinto no tiene habilitado el protocolo de emergencia.',
+          'Esta comunidad no tiene habilitado el protocolo de emergencia.',
         );
       if (!dto.motivo_emergencia)
         throw new BadRequestException(
@@ -260,7 +259,7 @@ export class SolicitudesAccesoService {
         [dto.id_casa, cid],
       );
       if (!casa.length)
-        throw new NotFoundException('La vivienda no existe en tu recinto.');
+        throw new NotFoundException('La vivienda no existe en tu comunidad.');
     }
     const cfgFila = await this.config.obtener(cid);
     const cfg = AccesoConfigService.aConfig(cfgFila);
@@ -415,13 +414,17 @@ export class SolicitudesAccesoService {
 
   // ───────────────────────── motor de pasos ─────────────────────────
   /** Aplica el paso en el que la solicitud YA está (la fila ya apunta a ese paso). */
+  private avisaPorWhatsApp(s: SolicitudAcceso): boolean {
+    return !!(s.config_snapshot?.config as ConfigAcceso)?.usar_whatsapp;
+  }
+
   private async entrarPaso(s: SolicitudAcceso): Promise<void> {
     if (s.estado !== 'PENDIENTE') return;
     const paso: Paso | undefined = s.plan[s.paso_actual];
     if (!paso) return this.aplicarSinRespuesta(s);
-    if (esPasoLlamada(paso)) return; // el guardia llama y registra el resultado
-    const ok = await this.notificar(s, rolDelPaso(paso), false);
-    if (!ok) return this.siguiente(s, 'Notificación fallida');
+    // El guardia llama y registra el resultado; WhatsApp solo avisa al responsable.
+    if (esPasoLlamada(paso) && this.avisaPorWhatsApp(s))
+      await this.notificar(s, rolDelPaso(paso), false);
   }
 
   /** Avanza un paso con claim atómico: si otro proceso ya lo hizo, no hace nada. */
@@ -572,7 +575,7 @@ export class SolicitudesAccesoService {
   private async notificar(
     s: Pick<SolicitudAcceso, 'id' | 'condominio_id'>,
     rol: 'PRINCIPAL' | 'SEGUNDO',
-    informativa: boolean,
+    yaIngresa: boolean,
   ): Promise<boolean> {
     const sol = await this.cargar(s.condominio_id, s.id);
     const { principal, segundo } = sol.id_casa
@@ -597,14 +600,14 @@ export class SolicitudesAccesoService {
         c.nombre,
         c.telefono,
         hash(token),
-        informativa,
+        yaIngresa, // TRUE: la visita ya ingresa; FALSE: aún espera autorización por llamada
       ],
     );
     const nid: number = ins[0].id;
     await this.evento(sol, 'NOTIFICACION_GENERADA', ACTOR_SISTEMA, {
-      detalle: { destinatario: rol, canal: 'WHATSAPP', informativa },
+      detalle: { destinatario: rol, canal: 'WHATSAPP', informativa: yaIngresa },
     });
-    if (rol === 'SEGUNDO' && !informativa)
+    if (rol === 'SEGUNDO' && !yaIngresa)
       await this.evento(sol, 'SEGUNDO_RESPONSABLE_CONTACTADO', ACTOR_SISTEMA, {
         detalle: {
           canal: 'WHATSAPP',
@@ -613,31 +616,22 @@ export class SolicitudesAccesoService {
       });
 
     const quien = sol.nombre_visita || 'Una visita';
-    const protocolo = informativa
-      ? await traducirPara(
-          this.ds,
-          sol.condominio_id,
-          'protocolo del recinto',
-        )
+    const protocolo = yaIngresa
+      ? await traducirPara(this.ds, sol.condominio_id, 'protocolo de la comunidad')
       : '';
     const tipoVisita = await traducirPara(
       this.ds,
       sol.condominio_id,
       sol.tipo_visita,
     );
-    const texto = informativa
+    const texto = yaIngresa
       ? `REGISTERIA: ${quien} (${tipoVisita}) ingresa a ${sol.lugar_destino}. Autorizado por: ${sol.autorizado_por_texto ?? protocolo}.`
-      : `REGISTERIA: ${quien} (${tipoVisita}) solicita ingresar a ${sol.lugar_destino}. ¿Autoriza el ingreso?`;
+      : `REGISTERIA: ${quien} (${tipoVisita}) solicita ingresar a ${sol.lugar_destino}. Este mensaje es solo un aviso: no respondas por aquí.`;
     const res = await this.wa.enviar({
       condominioId: sol.condominio_id,
       telefono: c.telefono,
       texto,
-      botones: informativa
-        ? undefined
-        : {
-            autorizarId: `SENTRI|${token}|SI`,
-            rechazarId: `SENTRI|${token}|NO`,
-          },
+      aviso: true,
     });
     if (res.ok) {
       await this.ds.query(
@@ -645,7 +639,11 @@ export class SolicitudesAccesoService {
         [nid, res.messageId],
       );
       await this.evento(sol, 'NOTIFICACION_ENVIADA', ACTOR_SISTEMA, {
-        detalle: { destinatario: rol, informativa, mensaje: res.messageId },
+        detalle: {
+          destinatario: rol,
+          informativa: yaIngresa,
+          mensaje: res.messageId,
+        },
       });
       return true;
     }
@@ -654,7 +652,7 @@ export class SolicitudesAccesoService {
       [nid, res.error?.slice(0, 500) ?? null],
     );
     await this.evento(sol, 'NOTIFICACION_FALLIDA', ACTOR_SISTEMA, {
-      detalle: { destinatario: rol, informativa, error: res.error },
+      detalle: { destinatario: rol, informativa: yaIngresa, error: res.error },
     });
     return false;
   }
@@ -710,68 +708,7 @@ export class SolicitudesAccesoService {
           detalle: { destinatario: n.destinatario, error },
         },
       );
-      const sol = await this.cargar(s.condominio_id, s.id);
-      const paso = sol.plan[sol.paso_actual];
-      if (
-        sol.estado === 'PENDIENTE' &&
-        !n.informativa &&
-        paso &&
-        esPasoWhatsApp(paso) &&
-        rolDelPaso(paso) === n.destinatario
-      )
-        await this.siguiente(sol, 'Entrega de WhatsApp fallida');
     }
-  }
-
-  async responderPorToken(
-    token: string,
-    decision: 'SI' | 'NO',
-    desde: string,
-    condominioId?: number,
-  ) {
-    const n = (
-      await this.ds.query(
-        `SELECT * FROM solicitud_acceso_notificaciones
-          WHERE token_hash = $1 AND NOT informativa
-            AND ($2::int IS NULL OR condominio_id = $2::int)`,
-        [hash(token), condominioId ?? null],
-      )
-    )[0];
-    if (!n) return false;
-    // La respuesta debe venir del mismo número al que se envió la solicitud.
-    if (desde.replace(/\D/g, '') !== String(n.telefono).replace(/\D/g, '')) {
-      this.logger.warn(
-        `Respuesta WhatsApp desde un número distinto (notif ${n.id})`,
-      );
-      return false;
-    }
-    const sol = await this.cargar(n.condominio_id, n.id_solicitud);
-    const actor: Actor = { tipo: 'RESPONSABLE', nombre: n.nombre_destinatario };
-    await this.ds.query(
-      `UPDATE solicitud_acceso_notificaciones SET estado = 'RESPONDIDA', actualizado_en = now() WHERE id = $1`,
-      [n.id],
-    );
-    if (!ESTADOS_ABIERTOS.includes(sol.estado)) {
-      await this.evento(sol, 'RESPUESTA_TARDIA_IGNORADA', actor, {
-        detalle: { decision, estado_actual: sol.estado },
-      });
-      return true;
-    }
-    if (decision === 'SI')
-      await this.resolverFinal(sol, ESTADOS_ABIERTOS, 'AUTORIZADA', {
-        via: 'WHATSAPP',
-        texto: n.nombre_destinatario,
-        actor,
-        motivo: 'Respuesta por WhatsApp',
-      });
-    else
-      await this.rechazarPorResponsable(
-        sol,
-        'WHATSAPP',
-        actor,
-        'Rechazo por WhatsApp',
-      );
-    return true;
   }
 
   private async rechazarPorResponsable(
@@ -815,7 +752,7 @@ export class SolicitudesAccesoService {
     );
     if (idx < 0 || idx > s.paso_actual)
       throw new BadRequestException(
-        'Ese contacto aún no corresponde según el procedimiento del recinto.',
+        'Ese contacto aún no corresponde según el procedimiento de la comunidad.',
       );
     const { principal, segundo } = await this.contactos.resolver(
       cid,
@@ -860,17 +797,16 @@ export class SolicitudesAccesoService {
     await this.guardiaDe(cid, user);
     const s = await this.cargar(cid, id);
     const paso = s.plan[s.paso_actual];
-    if (s.estado !== 'PENDIENTE' || !paso || !esPasoWhatsApp(paso))
-      throw new ConflictException(
-        'No hay una notificación de WhatsApp activa para reenviar.',
-      );
+    if (s.estado !== 'PENDIENTE' || !paso || !this.avisaPorWhatsApp(s))
+      throw new ConflictException('No hay un aviso de WhatsApp para reenviar.');
     const rol = rolDelPaso(paso);
     const n = await this.ds.query(
       `SELECT count(*)::int AS n FROM solicitud_acceso_notificaciones
-        WHERE condominio_id = $1 AND id_solicitud = $2 AND destinatario = $3 AND NOT informativa`,
+        WHERE condominio_id = $1 AND id_solicitud = $2 AND destinatario = $3`,
       [cid, id, rol],
     );
-    if (n[0].n >= 3)
+    if (n[0].n >= 4)
+      // el aviso original y hasta 3 reenvíos
       throw new ConflictException(
         'Se alcanzó el máximo de reenvíos. Continúa con llamada.',
       );
@@ -931,7 +867,7 @@ export class SolicitudesAccesoService {
       );
     if (accion !== 'EXCEPCION_GUARDIA')
       throw new ForbiddenException(
-        'El procedimiento de este recinto no permite excepciones del guardia.',
+        'El procedimiento de esta comunidad no permite excepciones del guardia.',
       );
     if (!g.puede_autorizar_excepciones)
       throw new ForbiddenException(
@@ -1096,7 +1032,7 @@ export class SolicitudesAccesoService {
     if (s.estado === 'PENDIENTE') {
       if (s.plan.some((p, i) => esPasoLlamada(p) && i <= s.paso_actual))
         acciones.push('REGISTRAR_LLAMADA');
-      if (paso && esPasoWhatsApp(paso)) acciones.push('REENVIAR_WHATSAPP');
+      if (paso && this.avisaPorWhatsApp(s)) acciones.push('REENVIAR_WHATSAPP');
       acciones.push('DENEGAR', 'CANCELAR');
     } else if (s.estado === 'SIN_RESPUESTA') {
       if (cfg.accion_sin_respuesta === 'EXCEPCION_GUARDIA' && g?.p)
@@ -1200,17 +1136,12 @@ export class SolicitudesAccesoService {
         if (!paso)
           return {
             codigo: 'ESPERAR',
-            texto: 'Aplicando el procedimiento del recinto…',
+            texto: 'Aplicando el procedimiento de la comunidad…',
           };
-        return esPasoWhatsApp(paso)
-          ? {
-              codigo: 'ESPERAR_WHATSAPP',
-              texto: `Esperando respuesta de WhatsApp de ${nombre(paso)}${restantes != null ? ` (${Math.max(restantes, 0)} s)` : ''}.`,
-            }
-          : {
-              codigo: 'LLAMAR',
-              texto: `Llama a ${nombre(paso)} y registra el resultado${restantes != null ? ` (${Math.max(restantes, 0)} s)` : ''}.`,
-            };
+        return {
+          codigo: 'LLAMAR',
+          texto: `Llama a ${nombre(paso)} y registra el resultado${restantes != null ? ` (${Math.max(restantes, 0)} s)` : ''}.`,
+        };
     }
   }
 

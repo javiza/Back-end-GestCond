@@ -378,24 +378,10 @@ export class WhatsAppWebhookController {
           );
       }
       for (const m of v.messages ?? []) {
-        const id: string | undefined =
-          m?.interactive?.button_reply?.id ?? m?.button?.payload;
-        const [pref, token, dec] = String(id ?? '').split('|');
-        // Respuestas del personal interno a sus trabajos (lista, observación, entrega de avisos)
-        if (
-          condominioId &&
-          pref !== 'SENTRI' &&
-          (await this.trabajos.alRecibir(condominioId, m))
-        )
+        // Ninguna respuesta de WhatsApp autoriza ni rechaza visitas (tampoco botones de avisos antiguos).
+        if (condominioId && (await this.trabajos.alRecibir(condominioId, m)))
           continue;
-        if (pref === 'SENTRI' && token && (dec === 'SI' || dec === 'NO')) {
-          await this.solicitudes.responderPorToken(
-            token,
-            dec,
-            String(m.from ?? ''),
-            condominioId,
-          );
-        } else if (condominioId) {
+        if (condominioId) {
           const contacto = (v.contacts ?? []).find(
             (c: any) => c?.wa_id === m?.from,
           );
