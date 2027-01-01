@@ -27,6 +27,7 @@ export interface Correo {
   asunto: string;
   texto: string;
   enRespuestaA?: string;
+  adjuntos?: { nombre: string; contenido: Buffer }[];
 }
 
 export interface ResultadoCorreo {
@@ -105,6 +106,14 @@ export class MailService {
           to: [c.para],
           subject: c.asunto,
           text: c.texto,
+          ...(c.adjuntos?.length
+            ? {
+                attachments: c.adjuntos.map((a) => ({
+                  filename: a.nombre,
+                  content: a.contenido.toString('base64'),
+                })),
+              }
+            : {}),
           ...(c.enRespuestaA
             ? {
                 headers: {
@@ -175,6 +184,10 @@ export class MailService {
           text: c.texto,
           inReplyTo: c.enRespuestaA,
           references: c.enRespuestaA,
+          attachments: c.adjuntos?.map((a) => ({
+            filename: a.nombre,
+            content: a.contenido,
+          })),
         });
         return { ok: true, messageId: info.messageId };
       } finally {

@@ -28,6 +28,7 @@ import { HealthModule } from './common/health/health.module';
 import { FamiliaresModule } from './modules/familiares/familiares.module';
 import { SesionesModule } from './modules/sesiones/sesiones.module';
 import { AccesoModule } from './modules/acceso/acceso.module';
+import { ComprobantesModule } from './modules/comprobantes/comprobantes.module';
 import { SuscripcionModule } from './modules/suscripcion/suscripcion.module';
 import { ComunicacionesModule } from './modules/comunicaciones/comunicaciones.module';
 import { CuentaModule } from './modules/cuenta/cuenta.module';
@@ -105,6 +106,7 @@ import { POOL_EXTRA, poolErrorHandler } from './database/pg-conexion';
     SesionesModule,
     AccesoModule,
     SuscripcionModule,
+    ComprobantesModule,
     ComunicacionesModule,
     CuentaModule,
     TerminologiaModule,

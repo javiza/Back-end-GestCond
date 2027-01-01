@@ -22,6 +22,7 @@ import {
   FilaSuscripcion,
   tieneTarjeta,
 } from './suscripcion.logic';
+import { conIva } from '../../common/iva';
 
 /**
  * Las columnas `timestamp` (sin zona) guardan la hora de pared de la sesión de Postgres, mientras que
@@ -207,10 +208,11 @@ export class SuscripcionService {
         throw new ConflictException('El pago automático ya está activo.');
       }
     }
-    const monto = Number(f.precio_mensual);
-    if (!monto || monto <= 0) {
+    const neto = Number(f.precio_mensual);
+    if (!neto || neto <= 0) {
       throw new ConflictException('El plan no tiene precio definido.');
     }
+    const monto = conIva(neto).total; // lo que se cobra incluye el IVA
     const [u] = await this.dataSource.query(
       `SELECT email FROM usuarios WHERE id = $1`,
       [usuarioId],
